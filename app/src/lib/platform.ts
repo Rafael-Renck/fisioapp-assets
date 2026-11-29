@@ -37,6 +37,7 @@ export function spaceAccess(space: Space, now = Date.now()): SpaceAccess {
 export function canUseSpace(space: Space | undefined) { return !!space && space.status === "active" && !spaceAccess(space).expired; }
 export type PlatformSettings = { brandName: string; supportEmail: string; defaultPlan: string };
 export type PatientInvite = { tokenHash: string; spaceId: string; patientId: string; expiresAt: number };
+export type PatientRegistrationInvite = { tokenHash: string; spaceId: string; expiresAt: number; usedAt?: number };
 export async function getPatientLink(token: unknown) {
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
   const platform = await readPlatform();
@@ -46,8 +47,8 @@ export async function getPatientLink(token: unknown) {
   return patient ? { spaceId: link.spaceId, patientId: link.patientId, patientName: patient.name } : null;
 }
 export type WhatsAppConversation = { phone: string; userId: string; draft: Record<string, string | boolean>; pending?: { actionType: "create_patient" | "book_appointment"; reply: string }; updatedAt: number };
-export type Platform = { users: User[]; spaces: Space[]; sessions: { tokenHash: string; userId: string; expiresAt: number }[]; patientInvites: PatientInvite[]; whatsappConversations?: WhatsAppConversation[]; settings: PlatformSettings };
-const defaults = (): Platform => ({ users: [], spaces: [], sessions: [], patientInvites: [], settings: { brandName: "FisioApp", supportEmail: "", defaultPlan: "Individual" } });
+export type Platform = { users: User[]; spaces: Space[]; sessions: { tokenHash: string; userId: string; expiresAt: number }[]; patientInvites: PatientInvite[]; patientRegistrationInvites?: PatientRegistrationInvite[]; whatsappConversations?: WhatsAppConversation[]; settings: PlatformSettings };
+const defaults = (): Platform => ({ users: [], spaces: [], sessions: [], patientInvites: [], patientRegistrationInvites: [], settings: { brandName: "FisioApp", supportEmail: "", defaultPlan: "Individual" } });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readPlatform(): Promise<Platform> {

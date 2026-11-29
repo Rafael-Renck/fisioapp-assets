@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const visibleNavigation = navigation.filter(item => (fiscalEnabled || item.label !== "Fiscal") && (role !== "reception" || !["Doulagem", "Marketing", "Solicitações", "Fiscal", "Relatórios", "Prontuários"].includes(item.label)));
   const mobilePrimary = visibleNavigation.slice(0, 4);
   const mobileMore = visibleNavigation.slice(4);
-  if (["/login", "/setup", "/admin", "/minhas-contracoes"].includes(pathname) || pathname.startsWith("/convite/") || pathname.startsWith("/profissional/")) return <>{children}</>;
+  if (["/login", "/setup", "/admin", "/minhas-contracoes"].includes(pathname) || pathname.startsWith("/convite/") || pathname.startsWith("/cadastro-paciente/") || pathname.startsWith("/profissional/")) return <>{children}</>;
   return <div className="app-frame">
     <a href="#conteudo" className="skip-link">Ir para o conteúdo</a>
     <aside className="sidebar">

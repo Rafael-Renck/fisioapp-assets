@@ -6,6 +6,7 @@ export type Patient = {
   birthDate?: string; insurance?: string; notes?: string;
   pregnant?: boolean; dueDate?: string; babyName?: string; careType?: string;
   source?: string; referringDoctor?: string; status?: string;
+  authorizationGuide?: string; authorizationGuideName?: string; selfRegisteredAt?: string; consentAt?: string;
   portalAccessActive?: boolean; dischargedAt?: string; createdAt?: string; updatedAt?: string;
 };
 export function patientIsActive(patient: Patient) { return patient.status !== "Arquivado" && patient.status !== "Alta"; }

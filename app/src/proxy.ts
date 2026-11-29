@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { canAccessClinical, getSession, isManager } from "./lib/platform";
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  if (path.startsWith("/convite/")) return NextResponse.next();
+  if (path.startsWith("/convite/") || path.startsWith("/cadastro-paciente/")) return NextResponse.next();
   const session = await getSession(request);
   if (!session) {
     if (path === "/login" || path === "/setup" || path.startsWith("/convite/")) return NextResponse.next();
@@ -21,4 +21,4 @@ export async function proxy(request: NextRequest) {
   if (session.user.mustChangePassword && path !== "/configuracoes") return NextResponse.redirect(new URL("/configuracoes", request.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/", "/agenda/:path*", "/doulagem/:path*", "/doulagem", "/minhas-contracoes", "/convite/:path*", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };
+export const config = { matcher: ["/", "/agenda/:path*", "/doulagem/:path*", "/doulagem", "/minhas-contracoes", "/convite/:path*", "/cadastro-paciente/:path*", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };
