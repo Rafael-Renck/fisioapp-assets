@@ -18,7 +18,8 @@ export async function POST(request: Request) {
     platform.patientRegistrationInvites = (platform.patientRegistrationInvites || []).filter(item => !item.usedAt && item.expiresAt > Date.now());
     platform.patientRegistrationInvites.push({ tokenHash: hash(token), spaceId, expiresAt: Date.now() + 7 * 86_400_000 });
   });
-  return noStore(Response.json({ path: `/cadastro-paciente/${token}`, expiresInDays: 7 }, { status: 201 }));
+  const publicBaseUrl = (process.env.FISIOAPP_PUBLIC_URL || "https://app.fisioappsaude.com").replace(/\/$/, "");
+  return noStore(Response.json({ url: `${publicBaseUrl}/cadastro-paciente/${token}`, path: `/cadastro-paciente/${token}`, expiresInDays: 7 }, { status: 201 }));
 }
 
 export async function GET(request: Request) {
