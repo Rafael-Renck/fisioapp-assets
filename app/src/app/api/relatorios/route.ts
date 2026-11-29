@@ -20,5 +20,17 @@ export async function GET(request: Request) {
       locationName: item.locationId ? locations.get(item.locationId) || "Local" : "",
     }))
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
-  return noStore(Response.json({ rows }));
+  const doctorMap = new Map<string, { name: string; patientIds: Set<string> }>();
+  for (const patient of db.patients) {
+    const name = patient.referringDoctor?.trim();
+    if (!name) continue;
+    const key = name.toLocaleLowerCase("pt-BR");
+    const current = doctorMap.get(key) || { name, patientIds: new Set<string>() };
+    current.patientIds.add(patient.id);
+    doctorMap.set(key, current);
+  }
+  const referringDoctors = [...doctorMap.values()]
+    .map(item => ({ name: item.name, patientCount: item.patientIds.size }))
+    .sort((a, b) => b.patientCount - a.patientCount || a.name.localeCompare(b.name, "pt-BR"));
+  return noStore(Response.json({ rows, referringDoctors }));
 }

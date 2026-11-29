@@ -41,7 +41,6 @@ async function saveContract(request: Request, editing: boolean) {
     if (rawDetails.signatureImage !== undefined && typeof rawDetails.signatureImage !== "string") throw new Error("Assinatura inválida.");
     details.signatureImage = String(rawDetails.signatureImage || "");
     if (details.signatureImage && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(details.signatureImage) || details.signatureImage.length > 1_400_000)) throw new Error("Assinatura inválida.");
-    details.city = "Recife";
     if (!details.clientName || !details.doulaName || !validDate(details.contractDate)) throw new Error("Informe contratante, doula e data do contrato.");
     const rawAllocations = body.paymentAllocations === undefined ? [{ method: details.paymentMethod, amountCents }] : body.paymentAllocations;
     if (!Array.isArray(rawAllocations) || rawAllocations.length < 1 || rawAllocations.length > 2) throw new Error("Informe uma ou duas formas de pagamento.");

@@ -6,8 +6,8 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const spaceId = await clinicalSpace(request);
   if (!spaceId) return forbidden();
-  const { insurances } = await readDb(spaceId);
-  return noStore(Response.json({ insurances }));
+  const { insurances, insuranceSessionValues } = await readDb(spaceId);
+  return noStore(Response.json({ insurances, insuranceSessionValues }));
 }
 
 export async function POST(request: Request) {

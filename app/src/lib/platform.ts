@@ -16,19 +16,37 @@ export type Role = "owner" | "physio" | "admin" | "therapist" | "reception" | "s
 export type TeamRole = "admin" | "therapist" | "reception";
 export const isManager = (role: Role) => role === "owner" || role === "physio" || role === "admin";
 export const canAccessClinical = (role: Role) => isManager(role) || role === "therapist" || role === "staff";
-export type User = { id: string; email: string; name?: string; salt: string; passwordHash: string; role: Role; spaceId?: string; patientId?: string; active?: boolean; createdAt?: string; mustChangePassword?: boolean; googleSub?: string };
-export type Space = { id: string; name: string; plan: string; status: "active" | "suspended"; createdAt: string };
+export type User = { id: string; email: string; name?: string; salt: string; passwordHash: string; role: Role; spaceId?: string; patientId?: string; active?: boolean; createdAt?: string; mustChangePassword?: boolean; googleSub?: string; whatsappPhone?: string };
+export type Space = {
+  id: string;
+  name: string;
+  plan: string;
+  status: "active" | "suspended";
+  createdAt: string;
+  accessMode?: "subscription" | "demo";
+  demoStartedAt?: string;
+  demoEndsAt?: string;
+};
+export type SpaceAccess = { mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null };
+export function spaceAccess(space: Space, now = Date.now()): SpaceAccess {
+  if (space.accessMode !== "demo" || !space.demoEndsAt) return { mode: "subscription", expired: false, daysRemaining: null, demoEndsAt: null };
+  const endsAt = Date.parse(space.demoEndsAt);
+  const expired = !Number.isFinite(endsAt) || endsAt <= now;
+  return { mode: "demo", expired, daysRemaining: expired ? 0 : Math.ceil((endsAt - now) / 86_400_000), demoEndsAt: space.demoEndsAt };
+}
+export function canUseSpace(space: Space | undefined) { return !!space && space.status === "active" && !spaceAccess(space).expired; }
 export type PlatformSettings = { brandName: string; supportEmail: string; defaultPlan: string };
 export type PatientInvite = { tokenHash: string; spaceId: string; patientId: string; expiresAt: number };
 export async function getPatientLink(token: unknown) {
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
   const platform = await readPlatform();
   const link = (platform.patientInvites || []).find(item => item.tokenHash === createHash("sha256").update(token).digest("hex") && item.expiresAt > Date.now());
-  if (!link || platform.spaces.find(item => item.id === link.spaceId)?.status !== "active") return null;
+  if (!link || !canUseSpace(platform.spaces.find(item => item.id === link.spaceId))) return null;
   const patient = (await readDb(link.spaceId)).patients.find(item => item.id === link.patientId && item.status !== "Arquivado" && item.status !== "Alta" && item.portalAccessActive);
   return patient ? { spaceId: link.spaceId, patientId: link.patientId, patientName: patient.name } : null;
 }
-export type Platform = { users: User[]; spaces: Space[]; sessions: { tokenHash: string; userId: string; expiresAt: number }[]; patientInvites: PatientInvite[]; settings: PlatformSettings };
+export type WhatsAppConversation = { phone: string; userId: string; draft: Record<string, string | boolean>; pending?: { actionType: "create_patient" | "book_appointment"; reply: string }; updatedAt: number };
+export type Platform = { users: User[]; spaces: Space[]; sessions: { tokenHash: string; userId: string; expiresAt: number }[]; patientInvites: PatientInvite[]; whatsappConversations?: WhatsAppConversation[]; settings: PlatformSettings };
 const defaults = (): Platform => ({ users: [], spaces: [], sessions: [], patientInvites: [], settings: { brandName: "FisioApp", supportEmail: "", defaultPlan: "Individual" } });
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -112,7 +130,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
     user = migrated.owner;
     space = migrated.ownSpace;
   }
-  if (user.role !== "owner" && (!space || space.status !== "active")) return null;
+  if (user.role !== "owner" && !canUseSpace(space)) return null;
   if (user.role === "patient") {
     if (!user.patientId || !space) return null;
     const patient = (await readDb(space.id)).patients.find(item => item.id === user.patientId);
@@ -120,7 +138,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
   }
   return { user, space };
 }
-export function publicUser(user: User, space?: Space) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: user.spaceId, patientId: user.patientId, spaceName: space?.name, mustChangePassword: !!user.mustChangePassword }; }
+export function publicUser(user: User, space?: Space) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceAccess: space ? spaceAccess(space) : null, mustChangePassword: !!user.mustChangePassword }; }
 export async function physioSpace(request: Request) {
   const session = await getSession(request);
   return session && session.user.role !== "patient" && !session.user.mustChangePassword ? session.space?.id || null : null;

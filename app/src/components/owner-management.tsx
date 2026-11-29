@@ -9,6 +9,8 @@ type PhysioSpace = {
   email: string;
   plan: string;
   status: "active" | "suspended";
+  accessMode?: "subscription" | "demo";
+  access: { mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null };
 };
 type AdminData = { spaces: PhysioSpace[]; legacyAvailable: boolean };
 
@@ -16,6 +18,9 @@ export function OwnerManagement() {
   const [data, setData] = useState<AdminData | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingDemo, setEditingDemo] = useState(false);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/admin", { cache: "no-store" });
@@ -37,9 +42,10 @@ export function OwnerManagement() {
     const fields = new FormData(form);
     setBusy(true);
     try {
-      await send("POST", { name: fields.get("name"), email: fields.get("email"), password: fields.get("password"), useLegacyData: fields.get("legacy") === "on" });
+      await send("POST", { name: fields.get("name"), email: fields.get("email"), password: fields.get("password"), accessMode: fields.get("demo") === "on" ? "demo" : "subscription", demoDays: fields.get("demoDays"), useLegacyData: fields.get("legacy") === "on" });
       form.reset();
-      setNotice("Acesso criado. Compartilhe a senha temporária diretamente com o fisioterapeuta.");
+      setDemoEnabled(false);
+      setNotice(demoEnabled ? "Demonstração criada. O prazo começou agora." : "Acesso criado. Compartilhe a senha temporária diretamente com o fisioterapeuta.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível criar o acesso."); }
     finally { setBusy(false); }
   }
@@ -54,6 +60,46 @@ export function OwnerManagement() {
     finally { setBusy(false); }
   }
 
+  async function activateSubscription(space: PhysioSpace) {
+    setBusy(true);
+    try {
+      await send("PATCH", { action: "activate_subscription", id: space.id });
+      setNotice(`Assinatura de ${space.name} ativada e acesso liberado.`);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível ativar a assinatura."); }
+    finally { setBusy(false); }
+  }
+
+  async function saveSpace(event: FormEvent<HTMLFormElement>, space: PhysioSpace) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const newPassword = String(fields.get("newPassword") || "");
+    const confirmPassword = String(fields.get("confirmPassword") || "");
+    if (newPassword !== confirmPassword) {
+      setNotice("A confirmação da nova senha não confere.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await send("PATCH", { action: "edit_space", id: space.id, name: fields.get("name"), email: fields.get("email"), plan: fields.get("plan"), accessMode: editingDemo ? "demo" : "subscription", demoDays: fields.get("demoDays"), newPassword, confirmPassword });
+      setEditingId(null);
+      setNotice(newPassword ? "Consultório atualizado. A nova senha temporária deverá ser trocada no próximo acesso." : editingDemo ? "Consultório atualizado. O novo período de demonstração começou agora." : "Consultório atualizado.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível editar o consultório."); }
+    finally { setBusy(false); }
+  }
+
+  function startEditing(space: PhysioSpace) {
+    setEditingId(space.id);
+    setEditingDemo(space.access.mode === "demo");
+    setNotice("");
+  }
+
+  function accessDescription(space: PhysioSpace) {
+    if (space.status === "suspended") return "Acesso suspenso";
+    if (space.access.mode !== "demo") return "Assinatura ativa";
+    if (space.access.expired) return `Demo expirada${space.access.demoEndsAt ? ` em ${new Date(space.access.demoEndsAt).toLocaleDateString("pt-BR")}` : ""}`;
+    return `Demo ativa · ${space.access.daysRemaining} dia(s) restante(s) · até ${new Date(space.access.demoEndsAt!).toLocaleDateString("pt-BR")}`;
+  }
+
   return <SettingsSection icon="home" title="Consultórios independentes" description="Crie espaços separados para outros fisioterapeutas" meta={`${data?.spaces.length || 0} cadastrado(s)`}>
     <p className="muted">Cada consultório tem pacientes e agenda próprios. Para adicionar pessoas à sua equipe, use Gerenciar usuários acima.</p>
     {notice && <p role="status" className="success-message">{notice}</p>}
@@ -61,10 +107,12 @@ export function OwnerManagement() {
       <label>Nome do espaço<input name="name" required maxLength={120} placeholder="Consultório Ana Lima" /></label>
       <label>E-mail de acesso<input name="email" type="email" required /></label>
       <label>Senha temporária<input name="password" type="password" minLength={12} required autoComplete="new-password" /><small>O profissional deverá trocá-la no primeiro acesso.</small></label>
+      <label className="check-row"><input name="demo" type="checkbox" checked={demoEnabled} onChange={event => setDemoEnabled(event.target.checked)} /> Criar como versão demo</label>
+      {demoEnabled && <label>Duração da demonstração<input name="demoDays" type="number" min="1" max="365" defaultValue="14" required /><small>O acesso será bloqueado automaticamente ao final desse prazo.</small></label>}
       {data?.legacyAvailable && <label className="check-row"><input name="legacy" type="checkbox" /> Usar neste espaço os dados antigos do sistema</label>}
       <button className="primary" disabled={busy}>Criar consultório</button>
     </form>
     <h3>Logins cadastrados</h3>
-    {data?.spaces.length ? <div className="settings-list">{data.spaces.map(space => <div className="settings-item" key={space.id}><div><strong>{space.name}</strong><p>{space.email} · {space.status === "active" ? "Ativo" : "Suspenso"}</p></div><button className="secondary" disabled={busy} onClick={() => changeStatus(space)}>{space.status === "active" ? "Suspender" : "Reativar"}</button></div>)}</div> : <p className="muted">Nenhum fisioterapeuta cadastrado.</p>}
+    {data?.spaces.length ? <div className="settings-list">{data.spaces.map(space => editingId === space.id ? <form className="settings-item settings-space-edit" key={space.id} onSubmit={event => saveSpace(event, space)}><div className="settings-space-edit-grid"><label>Nome do espaço<input name="name" defaultValue={space.name} required maxLength={120} /></label><label>E-mail de acesso<input name="email" type="email" defaultValue={space.email} required /></label><label>Plano<input name="plan" defaultValue={space.plan} required maxLength={80} /></label><label>Modalidade<select value={editingDemo ? "demo" : "subscription"} onChange={event => setEditingDemo(event.target.value === "demo")}><option value="subscription">Assinatura</option><option value="demo">Versão demo</option></select></label>{editingDemo && <label>Duração da nova demo<input name="demoDays" type="number" min="1" max="365" defaultValue={space.access.daysRemaining || 14} required /><small>Ao salvar, o prazo começará novamente a partir de hoje.</small></label>}<label>Nova senha (opcional)<input name="newPassword" type="password" minLength={12} maxLength={256} autoComplete="new-password" placeholder="Mínimo de 12 caracteres" /><small>Preencha apenas se quiser redefinir a senha.</small></label><label>Confirmar nova senha<input name="confirmPassword" type="password" minLength={12} maxLength={256} autoComplete="new-password" placeholder="Repita a nova senha" /></label></div><div className="settings-item-actions"><button type="button" className="secondary" disabled={busy} onClick={() => setEditingId(null)}>Cancelar</button><button className="primary" disabled={busy}>Salvar alterações</button></div></form> : <div className="settings-item" key={space.id}><div><strong>{space.name}</strong><p>{space.email}</p><span className={`space-access-status ${space.access.expired ? "expired" : space.access.mode}`}>{accessDescription(space)}</span></div><div className="settings-item-actions"><button className="secondary" disabled={busy} onClick={() => startEditing(space)}>Editar</button>{space.access.mode === "demo" && <button className="primary" disabled={busy} onClick={() => activateSubscription(space)}>Ativar assinatura</button>}{!space.access.expired && <button className="secondary" disabled={busy} onClick={() => changeStatus(space)}>{space.status === "active" ? "Suspender" : "Reativar"}</button>}</div></div>)}</div> : <p className="muted">Nenhum fisioterapeuta cadastrado.</p>}
   </SettingsSection>;
 }

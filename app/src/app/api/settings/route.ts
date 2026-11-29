@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { forbidden, noStore, settingsSpace } from "../../../lib/platform";
 import { errorResponse, minutes, readDb, updateDb, type Location, type Service } from "../../../lib/store";
 export const runtime = "nodejs";
-export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, config } = await readDb(id); return noStore(Response.json({ profile, locations, services, insurances, config })); }
+export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config } = await readDb(id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config })); }
 export async function PUT(request: Request) {
   const id = await settingsSpace(request); if (!id) return forbidden();
   try {
@@ -32,9 +32,18 @@ export async function PUT(request: Request) {
       if (body.action === "insurance") {
         const name = String(body.name || "").trim();
         if (!name || name.length > 120) throw new Error("Nome do convênio inválido.");
-        if (body.remove) db.insurances = db.insurances.filter(item => item !== name);
-        else if (!db.insurances.some(item => item.toLowerCase() === name.toLowerCase())) db.insurances.push(name);
-        return db.insurances;
+        if (body.remove) {
+          db.insurances = db.insurances.filter(item => item !== name);
+          delete db.insuranceSessionValues[name];
+        } else {
+          const sessionValue = Number(body.sessionValue);
+          if (!Number.isFinite(sessionValue) || sessionValue < 0 || sessionValue > 1000000) throw new Error("Valor da sessão inválido.");
+          const existingName = db.insurances.find(item => item.toLowerCase() === name.toLowerCase());
+          const storedName = existingName || name;
+          if (!existingName) db.insurances.push(name);
+          db.insuranceSessionValues[storedName] = Math.round(sessionValue * 100);
+        }
+        return { insurances: db.insurances, insuranceSessionValues: db.insuranceSessionValues };
       }
       if (body.action === "schedule") {
         const days = body.days, duration = Number(body.duration), capacity = Number(body.capacity);

@@ -37,6 +37,18 @@ Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` com
 
 O Google permite entrar em uma conta já cadastrada em **Configurações > Usuários**, desde que o e-mail verificado seja o mesmo. O primeiro acesso vincula essa identidade Google à conta. Contas desativadas, pacientes e usuários com senha temporária não entram por esse botão; estes devem primeiro entrar com a senha temporária e trocá-la. O Google não cria usuários nem altera seus perfis e permissões.
 
+### Assistência com Gemini
+
+Configure `GEMINI_API_KEY` como variável privada do servidor para habilitar **Organizar com IA** na evolução clínica. Opcionalmente, configure `GEMINI_MODEL`; o padrão é `gemini-3.5-flash-lite`. O navegador envia as anotações ao servidor do FisioApp, que chama o Gemini sem expor a chave. O retorno preenche somente um rascunho: a profissional precisa revisar e salvar manualmente. O recurso não deve criar diagnósticos nem acrescentar fatos ausentes.
+
+### Assistente interno no WhatsApp
+
+O webhook oficial fica em `/api/whatsapp/webhook`. No aplicativo criado no painel da Meta, use `https://SEU-DOMINIO/api/whatsapp/webhook` como URL de callback e assine o campo `messages`. Configure no servidor `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET`; opcionalmente altere `WHATSAPP_GRAPH_API_VERSION`. O token de verificação é uma string secreta escolhida pela equipe e deve ser idêntica no painel da Meta e no servidor.
+
+Em **Configurações > Assistente no WhatsApp**, cada profissional administrador vincula seu número com país e DDD, somente com algarismos. Apenas números ativos e vinculados podem usar o assistente. O profissional envia o pedido em linguagem natural; quando o cadastro ou agendamento estiver completo, o assistente exige a resposta `CONFIRMAR` antes de gravar. `CANCELAR`, `RECOMEÇAR` ou `REINICIAR` apagam o rascunho atual. A conversa pendente expira após 24 horas.
+
+Use a Cloud API diretamente. O endpoint valida `X-Hub-Signature-256` com o segredo do aplicativo antes de ler a mensagem. Não use automações do WhatsApp Web nem publique tokens no navegador, Git ou arquivos de exemplo.
+
 ### Publicar na Vercel
 
 O aplicativo Next.js está na pasta `app/`. Ao importar este repositório na Vercel, configure **Root Directory** como `app` e mantenha o comando de build `npm run build`. Os dados clínicos e os logins precisam estar no Supabase antes da publicação; o armazenamento local `.data/` não acompanha a implantação.

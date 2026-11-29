@@ -1,5 +1,5 @@
 import { clearOAuthCookies, equalOAuthValue, googleConfig, oauthCookies, verifyGoogleIdToken } from "../../../../../lib/google-auth";
-import { createSession, normalizeEmail, noStore, updatePlatform } from "../../../../../lib/platform";
+import { canUseSpace, createSession, normalizeEmail, noStore, updatePlatform } from "../../../../../lib/platform";
 
 export const runtime = "nodejs";
 export async function GET(request: Request) {
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       const account = platform.users.find(item => item.googleSub === identity.subject) || platform.users.find(item => item.email === normalizeEmail(identity.email));
       if (!account || account.role === "patient" || account.active === false || account.mustChangePassword || account.googleSub && account.googleSub !== identity.subject || platform.users.some(item => item !== account && item.googleSub === identity.subject)) return null;
       const space = platform.spaces.find(item => item.id === account.spaceId);
-      if (account.role !== "owner" && (!space || space.status !== "active")) return null;
+      if (account.role !== "owner" && !canUseSpace(space)) return null;
       account.googleSub = identity.subject;
       return { id: account.id, role: account.role };
     });

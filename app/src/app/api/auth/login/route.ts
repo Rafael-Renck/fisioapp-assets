@@ -1,4 +1,4 @@
-import { checkPassword, createSession, noStore, normalizeEmail, publicUser, readPlatform } from "../../../../lib/platform";
+import { canUseSpace, checkPassword, createSession, noStore, normalizeEmail, publicUser, readPlatform, spaceAccess } from "../../../../lib/platform";
 import { readDb } from "../../../../lib/store";
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from "../../../../lib/persistence";
 export const runtime = "nodejs";
@@ -16,7 +16,10 @@ export async function POST(request: Request) {
     await clearLoginFailures(normalizedEmail);
     if (user.active === false) return noStore(Response.json({ error: "Este usuário está desativado." }, { status: 403 }));
     const space = user.spaceId ? platform.spaces.find(item => item.id === user.spaceId) : undefined;
-    if (user.role !== "owner" && (!space || space.status !== "active")) return noStore(Response.json({ error: "Este espaço está suspenso. Fale com o responsável pelo sistema." }, { status: 403 }));
+    if (user.role !== "owner" && !canUseSpace(space)) {
+      const message = space && spaceAccess(space).expired ? "O período de demonstração terminou. Fale com o responsável para ativar a assinatura." : "Este espaço está suspenso. Fale com o responsável pelo sistema.";
+      return noStore(Response.json({ error: message }, { status: 403 }));
+    }
     if (user.role === "patient") {
       const patient = space && user.patientId ? (await readDb(space.id)).patients.find(item => item.id === user.patientId) : null;
       if (!patient || (patient.status === "Arquivado" || patient.status === "Alta") || !patient.portalAccessActive) return noStore(Response.json({ error: "Acesso da paciente indisponível." }, { status: 403 }));

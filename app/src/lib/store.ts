@@ -4,7 +4,7 @@ import { ensureDailyBackup, readDocument, writeDocument } from "./persistence";
 export type Patient = {
   id: string; name: string; phone: string; email: string;
   birthDate?: string; insurance?: string; notes?: string;
-  pregnant?: boolean; dueDate?: string; careType?: string;
+  pregnant?: boolean; dueDate?: string; babyName?: string; careType?: string;
   source?: string; referringDoctor?: string; status?: string;
   portalAccessActive?: boolean; dischargedAt?: string; createdAt?: string; updatedAt?: string;
 };
@@ -19,7 +19,23 @@ export type DayConfig = { active: boolean; start: string; end: string };
 export type Config = { days: DayConfig[]; duration: number; capacity: number };
 export type Location = { id: string; name: string; address: string; active: boolean };
 export type Service = { id: string; name: string; duration: number; active: boolean };
-export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string };
+export type DoulaProfessionalDefaults = {
+  doulaName: string; doulaCpf: string; doulaRg: string; doulaAddress: string; doulaPhone: string; doulaEmail: string;
+  backupName: string; backupPhone: string; city: string;
+};
+export type DoulaFinancialDefaults = {
+  amountCents: number;
+  paymentAllocations: { method: string; amountCents: number }[];
+  depositAmountCents: number;
+  depositMethod: string;
+  services: { description: string; amountCents: number | null }[];
+};
+export type MarketingProfile = { specialties: string; audience: string; tone: string; goals: string; differentiators: string; city: string };
+export type PublicProfessionalProfile = { enabled: boolean; slug: string; headline: string; bio: string; education: string; whatsapp: string; instagram: string; serviceIds: string[]; locationIds: string[] };
+export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
+export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
+export type FiscalConfig = { taxpayerType: "individual" | "company"; legalName: string; taxId: string; municipalRegistration: string; municipality: string; serviceCode: string; taxRegime: string };
+export type FiscalDocument = { id: string; kind: "internal_receipt" | "receita_saude" | "nfse"; status: "draft" | "issued" | "canceled"; testMode: true; patientId: string; patientName: string; patientTaxId: string; sourceType: "session" | "doula_deposit" | "doula_installment" | "manual"; sourceId: string; description: string; amountCents: number; issueDate: string; externalNumber: string; createdAt: string };
 export type AnamnesisData = { chiefComplaint: string; currentHistory: string; pastHistory: string; medications: string; physicalExam: string; goals: string; proposedTreatment: string; bodyRegions: string };
 export type EvolutionData = { date: string; description: string };
 export type TreatmentPlanData = { diagnosis: string; startDate: string; reviewDate: string; status: "Ativo" | "Pausado" | "Concluído"; goals: string[]; interventions: { description: string; frequency: string; dosage: string }[] };
@@ -40,7 +56,7 @@ export type DoulaContract = { id: string; patientId: string; title: string; amou
 } };
 export type ContractionMonitoring = { id: string; patientId: string; startedAt: string; endedAt: string | null };
 export type Contraction = { id: string; monitoringId: string; startedAt: string; endedAt: string | null; intensity: "Leve" | "Moderada" | "Forte" | null; notes: string };
-export type Database = { patients: Patient[]; sessions: Session[]; blocks: Block[]; config: Config; profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; clinicalEntries: ClinicalEntry[]; doulaContracts: DoulaContract[]; contractionMonitorings: ContractionMonitoring[]; contractions: Contraction[] };
+export type Database = { patients: Patient[]; sessions: Session[]; blocks: Block[]; config: Config; profile: Profile; publicProfile: PublicProfessionalProfile; appointmentRequests: AppointmentRequest[]; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; clinicalEntries: ClinicalEntry[]; doulaContracts: DoulaContract[]; contractionMonitorings: ContractionMonitoring[]; contractions: Contraction[]; fiscalConfig: FiscalConfig; fiscalDocuments: FiscalDocument[] };
 
 const dataDir = process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data");
 function fileFor(spaceId: string) {
@@ -48,7 +64,7 @@ function fileFor(spaceId: string) {
   if (!/^[a-f0-9]{32}$/.test(spaceId)) throw new Error("Espaço inválido.");
   return path.join(dataDir, "spaces", `${spaceId}.json`);
 }
-const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, locations: [], services: [], insurances: ["Particular"], clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [] });
+const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [] }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readDb(spaceId: string): Promise<Database> {

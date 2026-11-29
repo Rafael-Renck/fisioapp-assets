@@ -6,9 +6,11 @@ import { ChangePassword, LogoutButton } from "../../components/account-actions";
 import { OwnerManagement } from "../../components/owner-management";
 import { SettingsSection } from "../../components/settings-section";
 import { Icon } from "../../components/icon";
+import { WhatsAppAssistantSettings } from "../../components/whatsapp-assistant-settings";
+import { ProfessionalPageSettings } from "../../components/professional-page-settings";
 import type { Config, Location, Profile, Service } from "../../lib/store";
 
-type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; config: Config };
+type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config };
 const weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 export default function SettingsPage() {
@@ -59,6 +61,14 @@ export default function SettingsPage() {
       {isOwner && <OwnerManagement />}
 
       {data && <>
+      <SettingsSection icon="help" title="Luma no WhatsApp" description="Converse com a Luma usando um número autorizado">
+        <WhatsAppAssistantSettings />
+      </SettingsSection>
+
+      <SettingsSection icon="sparkles" title="Página profissional" description="Divulgue seus serviços e receba solicitações de atendimento">
+        <ProfessionalPageSettings />
+      </SettingsSection>
+
       <SettingsSection icon="patients" title="Perfil profissional" description="Nome, registro e contato exibidos no seu espaço" meta={data.profile.displayName || "Não preenchido"}>
         <form key={JSON.stringify(data.profile)} className="settings-form settings-form-grid" onSubmit={event => { const f = fields(event); save({ action: "profile", displayName: f.get("displayName"), registration: f.get("registration"), phone: f.get("phone"), email: f.get("email"), pixKey: f.get("pixKey") }); }}>
           <label>Nome de exibição<input name="displayName" required maxLength={120} defaultValue={data.profile.displayName} /></label>
@@ -90,8 +100,8 @@ export default function SettingsPage() {
       </SettingsSection>
 
       <SettingsSection icon="heart" title="Convênios" description="Opções disponíveis no cadastro de pacientes" meta={`${data.insurances.length} cadastrado(s)`}>
-        <div className="settings-list">{data.insurances.map(name => <div className="settings-item" key={name}><span>{name}</span><button className="secondary" onClick={() => save({ action: "insurance", name, remove: true }, "Convênio removido da lista.")}>Remover</button></div>)}</div>
-        <form className="settings-form settings-inline-form" onSubmit={event => { const form = event.currentTarget, f = fields(event); save({ action: "insurance", name: f.get("name") }, "Convênio adicionado.").then(saved => { if (saved) form.reset(); }); }}><label>Novo convênio<input name="name" required maxLength={120} /></label><button className="primary">Adicionar convênio</button></form>
+        <div className="settings-list">{data.insurances.map(name => <form className="settings-item settings-item-form" key={name} onSubmit={event => { const f = fields(event); save({ action: "insurance", name, sessionValue: f.get("sessionValue") }, "Valor da sessão salvo."); }}><strong>{name}</strong><label>Valor da sessão (R$)<input name="sessionValue" type="number" min="0" max="1000000" step="0.01" required defaultValue={((data.insuranceSessionValues?.[name] || 0) / 100).toFixed(2)} /></label><button className="secondary">Salvar</button><button type="button" className="secondary" onClick={() => save({ action: "insurance", name, remove: true }, "Convênio removido da lista.")}>Remover</button></form>)}</div>
+        <form className="settings-form settings-inline-form" onSubmit={event => { const form = event.currentTarget, f = fields(event); save({ action: "insurance", name: f.get("name"), sessionValue: f.get("sessionValue") }, "Convênio adicionado.").then(saved => { if (saved) form.reset(); }); }}><label>Novo convênio<input name="name" required maxLength={120} /></label><label>Valor da sessão (R$)<input name="sessionValue" type="number" min="0" max="1000000" step="0.01" required placeholder="0,00" /></label><button className="primary">Adicionar convênio</button></form>
       </SettingsSection>
 
       <SettingsSection icon="clock" title="Horários e capacidade" description="Expediente, duração padrão e vagas" meta={`${data.config.days.filter(day => day.active).length} dia(s) ativo(s)`}>

@@ -10,6 +10,14 @@ type Appointment = { id: string; patientId: string; patientName: string; patient
 type Pending = Appointment & { kind: "outcome" | "evolution" };
 type Dashboard = { today: string; canAccessClinical: boolean; sessions: Appointment[]; pending: Pending[]; totals: { today: number; unconfirmed: number; pending: number } };
 type Action = { session: Appointment; status: Status; label: string };
+type DailyMessage = { lead: string; emphasis: string; support: string };
+
+const fallbackMessages: DailyMessage[] = [
+  { lead: "Cuidar também é", emphasis: "perceber cada pequena evolução.", support: "Hoje é uma nova oportunidade de acolher, orientar e fazer a diferença." },
+  { lead: "Presença transforma", emphasis: "cada encontro em cuidado.", support: "Conduza o dia com escuta, propósito e a leveza de quem sabe cuidar." },
+  { lead: "Cada passo importa", emphasis: "quando o caminho tem propósito.", support: "Respire, organize as prioridades e ofereça o seu melhor em cada encontro." },
+  { lead: "O cuidado floresce", emphasis: "nos detalhes de cada dia.", support: "Que a rotina de hoje tenha presença, clareza e espaço para boas conquistas." },
+];
 
 const dateLabel = (value: string) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 const shortDate = (value: string) => value.split("-").reverse().slice(0, 2).join("/");
@@ -24,6 +32,7 @@ export function DashboardHome() {
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const [cancelFor, setCancelFor] = useState<string | null>(null);
+  const [dailyMessage, setDailyMessage] = useState<DailyMessage>(fallbackMessages[0]);
   const load = useCallback(async () => {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw new Error("Não foi possível carregar a agenda do dia.");
@@ -36,6 +45,27 @@ export function DashboardHome() {
     document.addEventListener("visibilitychange", refresh);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [load]);
+  useEffect(() => {
+    if (!data?.today) return;
+    const fallback = fallbackMessages[Number(data.today.replaceAll("-", "")) % fallbackMessages.length];
+    const key = `fisioapp:daily-message:v1:${data.today}`;
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (saved) { setDailyMessage(JSON.parse(saved) as DailyMessage); return; }
+    } catch { /* O armazenamento local pode estar indisponível. */ }
+    setDailyMessage(fallback);
+    fetch("/api/ai/daily-message", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: data.today, appointments: data.totals.today, pending: data.totals.pending }),
+    }).then(async response => {
+      if (!response.ok) throw new Error("Mensagem diária indisponível.");
+      return response.json() as Promise<DailyMessage>;
+    }).then(message => {
+      if (!message.lead || !message.emphasis || !message.support) return;
+      setDailyMessage(message);
+      try { window.localStorage.setItem(key, JSON.stringify(message)); } catch { /* Mantém a mensagem apenas nesta sessão. */ }
+    }).catch(() => undefined);
+  }, [data?.today, data?.totals.today, data?.totals.pending]);
 
   async function changeStatus(session: Appointment, status: Status) {
     setBusy(true); setError("");
@@ -48,6 +78,8 @@ export function DashboardHome() {
     finally { setBusy(false); }
   }
   function requestStatus(session: Appointment, status: Status, label: string) { setCancelFor(null); setAction({ session, status, label }); }
+  const completedToday = data?.sessions.filter(session => finalStatus(session.status)).length ?? 0;
+  const dayProgress = data?.totals.today ? Math.round((completedToday / data.totals.today) * 100) : 0;
   const evolutionLink = (session: Appointment) => `/pacientes/${encodeURIComponent(session.patientId)}?aba=evolucoes&data=${session.date}`;
   const outcomeActions = (session: Appointment) => <>
     {session.patientActive && session.status === "Agendado" && <button disabled={busy} onClick={() => changeStatus(session, "Confirmado")}>Confirmar</button>}
@@ -59,13 +91,17 @@ export function DashboardHome() {
   </>;
 
   return <>
-    <div className="page-heading"><div><p className="eyebrow">SEU CONSULTÓRIO HOJE</p><h1>Agenda do dia</h1><p className="muted">Atendimentos, confirmações e registros que precisam da sua atenção.</p></div><div className="home-heading-actions"><span className="date-chip"><Icon name="calendar" size={18} />{data?.today ? dateLabel(data.today) : "Hoje"}</span><Link href="/agenda?novo=1" className="primary"><Icon name="plus" size={17} /> Novo agendamento</Link></div></div>
+    <section className="home-hero">
+      <div className="home-hero-copy"><p className="eyebrow">SEU CONSULTÓRIO HOJE</p><h1>{dailyMessage.lead}<br /><em>{dailyMessage.emphasis}</em></h1><p>{dailyMessage.support}</p><div className="home-heading-actions"><Link href="/agenda?novo=1" className="primary"><Icon name="plus" size={17} /> Novo agendamento</Link><Link href="/agenda" className="home-hero-link">Abrir agenda <span aria-hidden="true">→</span></Link></div></div>
+      <div className="home-focus-card"><div className="home-focus-top"><span className="home-focus-icon"><Icon name="calendar" size={19} /></span><span className="date-chip">{data?.today ? dateLabel(data.today) : "Hoje"}</span></div><strong>{data?.totals.today ?? "—"}</strong><p>{data?.totals.today === 1 ? "atendimento programado" : "atendimentos programados"}</p><div className="home-progress" aria-label={`${dayProgress}% da agenda concluída`}><span style={{ width: `${dayProgress}%` }} /></div><small><b>{completedToday}</b> concluído(s) · <b>{data?.totals.unconfirmed ?? "—"}</b> a confirmar</small></div>
+      <span className="home-hero-orb one" aria-hidden="true" /><span className="home-hero-orb two" aria-hidden="true" />
+    </section>
     {notice && <div className="success-message" role="status">{notice}<button className="icon-button" onClick={() => setNotice("")} aria-label="Dispensar mensagem">×</button></div>}
     {error && <div className="agenda-alert home-error" role="alert">{error} <button className="secondary" onClick={() => load().catch(err => setError(err.message))}>Tentar novamente</button></div>}
     <section className="stats-grid home-stats" aria-label="Resumo do dia">
-      <article className="stat-card"><span className="stat-icon sage"><Icon name="calendar" size={22} /></span><div><span className="stat-label">Atendimentos hoje</span><strong className="stat-value">{data?.totals.today ?? "—"}</strong><span className="stat-footnote">Todos os horários do dia</span></div></article>
-      <article className="stat-card"><span className="stat-icon sand"><Icon name="clock" size={22} /></span><div><span className="stat-label">A confirmar</span><strong className="stat-value">{data?.totals.unconfirmed ?? "—"}</strong><span className="stat-footnote">Agendamentos de hoje</span></div></article>
-      <article className="stat-card"><span className="stat-icon lavender"><Icon name="notes" size={22} /></span><div><span className="stat-label">Pendências recentes</span><strong className="stat-value">{data?.totals.pending ?? "—"}</strong><span className="stat-footnote">Desfechos e evoluções</span></div></article>
+      <article className="stat-card"><span className="stat-icon sage"><Icon name="calendar" size={22} /></span><div><span className="stat-label">Atendimentos hoje</span><strong className="stat-value">{data?.totals.today ?? "—"}</strong><span className="stat-footnote">Visão completa da agenda</span></div><Link href="/agenda" aria-label="Abrir agenda">↗</Link></article>
+      <article className="stat-card"><span className="stat-icon sand"><Icon name="clock" size={22} /></span><div><span className="stat-label">A confirmar</span><strong className="stat-value">{data?.totals.unconfirmed ?? "—"}</strong><span className="stat-footnote">Contatos para priorizar</span></div><Link href="/agenda" aria-label="Ver atendimentos a confirmar">↗</Link></article>
+      <article className="stat-card"><span className="stat-icon lavender"><Icon name="notes" size={22} /></span><div><span className="stat-label">Pendências recentes</span><strong className="stat-value">{data?.totals.pending ?? "—"}</strong><span className="stat-footnote">Desfechos e evoluções</span></div><Link href="/prontuarios" aria-label="Abrir prontuários">↗</Link></article>
     </section>
     <div className="dashboard-columns home-workspace">
       <section className="panel home-schedule"><div className="section-heading"><div><h2>Atendimentos</h2><p>{data?.sessions.length ? `${data.sessions.length} registro(s) para ${dateLabel(data.today)}` : "Sua programação de hoje"}</p></div><Link className="status-tag" href="/agenda">Ver agenda completa</Link></div>

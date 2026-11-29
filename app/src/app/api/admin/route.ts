@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { getSession, hashPassword, noStore, normalizeEmail, readPlatform, updatePlatform, validEmail, validPassword, type Space, type User } from "../../../lib/platform";
+import { getSession, hashPassword, noStore, normalizeEmail, readPlatform, spaceAccess, updatePlatform, validEmail, validPassword, type Space, type User } from "../../../lib/platform";
 export const runtime = "nodejs";
 async function owner(request: Request) { return (await getSession(request))?.user.role === "owner"; }
 const denied = () => noStore(Response.json({ error: "Acesso exclusivo do dono do sistema." }, { status: 403 }));
@@ -10,14 +10,17 @@ export async function GET(request: Request) {
   const platform = await readPlatform();
   const legacyFile = path.join(process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data"), "fisioapp.json");
   const legacyAvailable = !platform.spaces.some(space => space.id === "legacy") && await access(legacyFile).then(() => true, () => false);
-  return noStore(Response.json({ settings: platform.settings, spaces: platform.spaces.filter(space => platform.users.some(user => user.role === "physio" && user.spaceId === space.id)).map(space => ({ ...space, email: platform.users.find(user => user.role === "physio" && user.spaceId === space.id)?.email || "" })), legacyAvailable }));
+  return noStore(Response.json({ settings: platform.settings, spaces: platform.spaces.filter(space => platform.users.some(user => user.role === "physio" && user.spaceId === space.id)).map(space => ({ ...space, access: spaceAccess(space), email: platform.users.find(user => user.role === "physio" && user.spaceId === space.id)?.email || "" })), legacyAvailable }));
 }
 export async function POST(request: Request) {
   if (!await owner(request)) return denied();
   try {
     const body = await request.json();
     const name = String(body.name || "").trim(), email = normalizeEmail(body.email), password = body.password;
+    const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+    const demoDays = Number(body.demoDays);
     if (!name || name.length > 120 || !validEmail(email) || !validPassword(password)) throw new Error("Informe nome, e-mail válido e senha temporária de pelo menos 12 caracteres.");
+    if (accessMode === "demo" && (!Number.isInteger(demoDays) || demoDays < 1 || demoDays > 365)) throw new Error("A demonstração deve durar entre 1 e 365 dias.");
     if (body.useLegacyData) {
       const legacyFile = path.join(process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data"), "fisioapp.json");
       if (!await access(legacyFile).then(() => true, () => false)) throw new Error("Não há dados antigos para atribuir.");
@@ -26,7 +29,12 @@ export async function POST(request: Request) {
     const space = await updatePlatform(platform => {
       if (platform.users.some(user => user.email === email)) throw new Error("Este e-mail já está cadastrado.");
       if (body.useLegacyData && platform.spaces.some(item => item.id === "legacy")) throw new Error("Os dados antigos já foram atribuídos.");
-      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: new Date().toISOString() };
+      const createdAt = new Date();
+      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode };
+      if (accessMode === "demo") {
+        item.demoStartedAt = createdAt.toISOString();
+        item.demoEndsAt = new Date(createdAt.getTime() + demoDays * 86_400_000).toISOString();
+      }
       const user: User = { id: randomBytes(16).toString("hex"), email, ...credentials, role: "physio", spaceId: item.id, mustChangePassword: true };
       platform.spaces.push(item); platform.users.push(user); return item;
     });
@@ -37,6 +45,10 @@ export async function PATCH(request: Request) {
   if (!await owner(request)) return denied();
   try {
     const body = await request.json();
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+    if (body.action === "edit_space" && newPassword !== String(body.confirmPassword || "")) throw new Error("A confirmação da nova senha não confere.");
+    if (body.action === "edit_space" && newPassword && !validPassword(newPassword)) throw new Error("A nova senha deve ter entre 12 e 256 caracteres.");
+    const newCredentials = body.action === "edit_space" && newPassword ? await hashPassword(newPassword) : null;
     const result = await updatePlatform(platform => {
       if (body.action === "settings") {
         const brandName = String(body.brandName || "").trim(), supportEmail = String(body.supportEmail || "").trim(), defaultPlan = String(body.defaultPlan || "").trim();
@@ -49,6 +61,44 @@ export async function PATCH(request: Request) {
         if (!name || name.length > 120 || !plan || plan.length > 80 || !["active", "suspended"].includes(body.status)) throw new Error("Dados do espaço inválidos.");
         Object.assign(space, { name, plan, status: body.status });
         if (body.status === "suspended") platform.sessions = platform.sessions.filter(session => !platform.users.some(user => user.spaceId === space.id && user.id === session.userId));
+        return space;
+      }
+      if (body.action === "edit_space") {
+        const space = platform.spaces.find(item => item.id === body.id && platform.users.some(user => user.role === "physio" && user.spaceId === item.id));
+        const user = platform.users.find(item => item.role === "physio" && item.spaceId === body.id);
+        if (!space || !user) throw new Error("Espaço não encontrado.");
+        const name = String(body.name || "").trim();
+        const email = normalizeEmail(body.email);
+        const plan = String(body.plan || "").trim();
+        const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+        const demoDays = Number(body.demoDays);
+        if (!name || name.length > 120 || !validEmail(email) || !plan || plan.length > 80) throw new Error("Dados do consultório inválidos.");
+        if (platform.users.some(item => item.id !== user.id && item.email === email)) throw new Error("Este e-mail já está cadastrado.");
+        if (accessMode === "demo" && (!Number.isInteger(demoDays) || demoDays < 1 || demoDays > 365)) throw new Error("A demonstração deve durar entre 1 e 365 dias.");
+        space.name = name;
+        space.plan = plan;
+        space.accessMode = accessMode;
+        user.email = email;
+        if (newCredentials) Object.assign(user, newCredentials, { mustChangePassword: true });
+        if (accessMode === "demo") {
+          const startedAt = new Date();
+          space.demoStartedAt = startedAt.toISOString();
+          space.demoEndsAt = new Date(startedAt.getTime() + demoDays * 86_400_000).toISOString();
+          space.status = "active";
+        } else {
+          delete space.demoStartedAt;
+          delete space.demoEndsAt;
+        }
+        platform.sessions = platform.sessions.filter(session => session.userId !== user.id);
+        return space;
+      }
+      if (body.action === "activate_subscription") {
+        const space = platform.spaces.find(item => item.id === body.id && platform.users.some(user => user.role === "physio" && user.spaceId === item.id));
+        if (!space) throw new Error("Espaço não encontrado.");
+        space.accessMode = "subscription";
+        delete space.demoStartedAt;
+        delete space.demoEndsAt;
+        space.status = "active";
         return space;
       }
       throw new Error("Ação desconhecida.");
