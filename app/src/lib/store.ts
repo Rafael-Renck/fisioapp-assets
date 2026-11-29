@@ -31,7 +31,11 @@ export type DoulaFinancialDefaults = {
   services: { description: string; amountCents: number | null }[];
 };
 export type MarketingProfile = { specialties: string; audience: string; tone: string; goals: string; differentiators: string; city: string };
-export type PublicProfessionalProfile = { enabled: boolean; slug: string; headline: string; bio: string; education: string; whatsapp: string; instagram: string; serviceIds: string[]; locationIds: string[] };
+export type PublicProfessionalProfile = {
+  enabled: boolean; slug: string; headline: string; bio: string; education: string; whatsapp: string; instagram: string;
+  serviceIds: string[]; locationIds: string[]; profilePhoto: string; galleryImages: string[];
+  palette: "natural" | "terracotta" | "lavender" | "ocean";
+};
 export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
 export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
 export type FiscalConfig = { taxpayerType: "individual" | "company"; legalName: string; taxId: string; municipalRegistration: string; municipality: string; serviceCode: string; taxRegime: string };
@@ -64,11 +68,12 @@ function fileFor(spaceId: string) {
   if (!/^[a-f0-9]{32}$/.test(spaceId)) throw new Error("Espaço inválido.");
   return path.join(dataDir, "spaces", `${spaceId}.json`);
 }
-const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [] }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
+const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [], profilePhoto: "", galleryImages: [], palette: "natural" }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readDb(spaceId: string): Promise<Database> {
-  return { ...defaults(), ...(await readDocument<Database>(`space:${spaceId}`, fileFor(spaceId), defaults)).value };
+  const base = defaults(), saved = (await readDocument<Database>(`space:${spaceId}`, fileFor(spaceId), defaults)).value;
+  return { ...base, ...saved, publicProfile: { ...base.publicProfile, ...(saved.publicProfile || {}) } };
 }
 
 export function updateDb<T>(spaceId: string, change: (db: Database) => T | Promise<T>): Promise<T> {
@@ -76,7 +81,8 @@ export function updateDb<T>(spaceId: string, change: (db: Database) => T | Promi
     const file = fileFor(spaceId);
     for (let attempt = 0; attempt < 5; attempt++) {
       const current = await readDocument<Database>(`space:${spaceId}`, file, defaults);
-      const db = { ...defaults(), ...current.value };
+      const base = defaults();
+      const db = { ...base, ...current.value, publicProfile: { ...base.publicProfile, ...(current.value.publicProfile || {}) } };
       const result = await change(db);
       if (await writeDocument(`space:${spaceId}`, current.version, db)) {
         await ensureDailyBackup().catch(error => console.error("Falha no backup diário:", error));
