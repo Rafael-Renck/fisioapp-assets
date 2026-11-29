@@ -31,10 +31,27 @@ export async function PUT(request: Request) {
     const locationIds = Array.isArray(body.locationIds) ? body.locationIds.map(String).filter(id => current.locations.some(item => item.id === id && item.active)) : [];
     const palettes = ["natural", "terracotta", "lavender", "ocean"] as const;
     const palette = palettes.includes(body.palette as typeof palettes[number]) ? body.palette as typeof palettes[number] : "natural";
-    const galleryImages = Array.isArray(body.galleryImages) ? body.galleryImages.slice(0, 4).map(image).filter(Boolean) : [];
-    const profile: PublicProfessionalProfile = { enabled, slug, headline: clean(body.headline, 140), bio: clean(body.bio, 1200), education: clean(body.education, 600), whatsapp: clean(body.whatsapp, 30).replace(/\D/g, ""), instagram: clean(body.instagram, 100).replace(/^@/, ""), serviceIds, locationIds, profilePhoto: image(body.profilePhoto), galleryImages, palette };
+    const profile: PublicProfessionalProfile = { enabled, slug, headline: clean(body.headline, 140), bio: clean(body.bio, 1200), education: clean(body.education, 600), whatsapp: clean(body.whatsapp, 30).replace(/\D/g, ""), instagram: clean(body.instagram, 100).replace(/^@/, ""), serviceIds, locationIds, profilePhoto: current.publicProfile.profilePhoto || "", galleryImages: current.publicProfile.galleryImages || [], palette };
     if (profile.whatsapp && profile.whatsapp.length < 10) throw new Error("Informe o WhatsApp com DDD.");
     await updateDb(spaceId, db => { db.publicProfile = profile; });
     return noStore(Response.json(profile));
+  } catch (error) { return errorResponse(error); }
+}
+
+export async function PATCH(request: Request) {
+  const spaceId = await settingsSpace(request); if (!spaceId) return noStore(Response.json({ error: "Acesso não autorizado." }, { status: 401 }));
+  try {
+    const body = requireObject(await request.json()), action = String(body.action || "");
+    await updateDb(spaceId, db => {
+      if (action === "set_photo") db.publicProfile.profilePhoto = image(body.image);
+      else if (action === "clear_gallery") db.publicProfile.galleryImages = [];
+      else if (action === "add_gallery_image") {
+        const item = image(body.image);
+        if (!item) throw new Error("Imagem da galeria não informada.");
+        if (db.publicProfile.galleryImages.length >= 4) throw new Error("A galeria aceita até 4 imagens.");
+        db.publicProfile.galleryImages.push(item);
+      } else throw new Error("Ação de imagem inválida.");
+    });
+    return noStore(Response.json({ ok: true }));
   } catch (error) { return errorResponse(error); }
 }
