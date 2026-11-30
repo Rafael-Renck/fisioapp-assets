@@ -10,10 +10,28 @@ const palettes = [
   { id: "ocean", name: "Oceano", colors: ["#173548", "#237b8e", "#ef9b75", "#f2f8f8"] },
 ] as const;
 
+function isHeic(file: File) {
+  return ["image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence"].includes(file.type.toLowerCase()) || /\.(heic|heif)$/i.test(file.name);
+}
+
+async function browserImage(file: File) {
+  if (!isHeic(file)) return file;
+  try {
+    const { default: heic2any } = await import("heic2any");
+    const converted = await heic2any({ blob: file, toType: "image/jpeg", quality: .9 });
+    const blob = Array.isArray(converted) ? converted[0] : converted;
+    if (!blob) throw new Error();
+    return new File([blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), { type: "image/jpeg", lastModified: file.lastModified });
+  } catch {
+    throw new Error("Não conseguimos converter esta foto HEIC. Tente selecionar outra foto ou exportá-la como JPG.");
+  }
+}
+
 async function compress(file: File, square = false) {
-  if (!file.type.startsWith("image/") || file.size > 25_000_000) throw new Error("Escolha uma foto de até 25 MB.");
+  if ((!file.type.startsWith("image/") && !isHeic(file)) || file.size > 25_000_000) throw new Error("Escolha uma foto de até 25 MB.");
+  file = await browserImage(file);
   const source = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("Não foi possível ler a imagem.")); reader.readAsDataURL(file); });
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => { const element = new Image(); element.onload = () => resolve(element); element.onerror = () => reject(new Error("Não conseguimos abrir esta foto. Se ela estiver em HEIC, exporte como JPG ou PNG.")); element.src = source; });
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => { const element = new Image(); element.onload = () => resolve(element); element.onerror = () => reject(new Error("Não conseguimos abrir esta foto. Tente usar uma imagem JPG ou PNG.")); element.src = source; });
   const sourceSize = Math.min(image.width, image.height), longest = Math.max(image.width, image.height);
   for (const [maximum, quality] of [[square ? 720 : 1600, .82], [square ? 600 : 1200, .72], [square ? 480 : 900, .62], [square ? 360 : 700, .5]] as const) {
     const ratio = square ? 1 : Math.min(1, maximum / longest), width = square ? Math.min(maximum, sourceSize) : Math.max(1, Math.round(image.width * ratio)), height = square ? width : Math.max(1, Math.round(image.height * ratio));
@@ -42,7 +60,7 @@ export function ProfessionalPageSettings() {
   return <>
     <form ref={formRef} className="settings-form professional-page-settings" onSubmit={submit} key={data.profile.slug}>
       <div className="professional-page-state"><label className="check-row"><input name="enabled" type="checkbox" defaultChecked={data.profile.enabled} /> Publicar minha página profissional</label><div className="professional-page-links"><button type="button" className="secondary" onClick={() => setPreview(true)}>Visualizar prévia</button>{data.profile.enabled && publicUrl && <a href={publicUrl} target="_blank" rel="noreferrer">Abrir página pública</a>}</div></div>
-      <section className="professional-media-editor"><div><h3>Foto profissional</h3><p className="muted">Use uma foto clara e centralizada. O sistema ajusta fotos grandes automaticamente.</p><div className="professional-avatar-editor">{photo ? <img src={photo} alt="Foto profissional" /> : <span>{(data.professional.displayName || "F").slice(0, 2).toUpperCase()}</span>}<label className="secondary">{photo ? "Trocar foto" : "Adicionar foto"}<input hidden type="file" accept="image/*" onChange={choosePhoto} /></label>{photo && <button type="button" className="text-button" onClick={() => setPhoto("")}>Remover</button>}</div></div><div><h3>Galeria</h3><p className="muted">Até 4 imagens. Fotos grandes são reduzidas sem você precisar editar.</p><div className="professional-gallery-editor">{gallery.map((src, index) => <div key={index}><img src={src} alt={`Imagem ${index + 1}`} /><button type="button" aria-label={`Remover imagem ${index + 1}`} onClick={() => setGallery(items => items.filter((_, itemIndex) => itemIndex !== index))}>×</button></div>)}{gallery.length < 4 && <label className="professional-gallery-add"><span>＋</span>Adicionar<input hidden multiple type="file" accept="image/*" onChange={chooseGallery} /></label>}</div></div></section>
+      <section className="professional-media-editor"><div><h3>Foto profissional</h3><p className="muted">Use uma foto clara e centralizada. JPG, PNG, WebP e fotos HEIC do iPhone são ajustadas automaticamente.</p><div className="professional-avatar-editor">{photo ? <img src={photo} alt="Foto profissional" /> : <span>{(data.professional.displayName || "F").slice(0, 2).toUpperCase()}</span>}<label className="secondary">{photo ? "Trocar foto" : "Adicionar foto"}<input hidden type="file" accept="image/*,.heic,.heif" onChange={choosePhoto} /></label>{photo && <button type="button" className="text-button" onClick={() => setPhoto("")}>Remover</button>}</div></div><div><h3>Galeria</h3><p className="muted">Até 4 imagens. Fotos grandes e imagens do iPhone são preparadas sem você precisar editar.</p><div className="professional-gallery-editor">{gallery.map((src, index) => <div key={index}><img src={src} alt={`Imagem ${index + 1}`} /><button type="button" aria-label={`Remover imagem ${index + 1}`} onClick={() => setGallery(items => items.filter((_, itemIndex) => itemIndex !== index))}>×</button></div>)}{gallery.length < 4 && <label className="professional-gallery-add"><span>＋</span>Adicionar<input hidden multiple type="file" accept="image/*,.heic,.heif" onChange={chooseGallery} /></label>}</div></div></section>
       <fieldset><legend>Identidade visual</legend><div className="palette-options">{palettes.map(item => <button type="button" key={item.id} className={palette === item.id ? "selected" : ""} onClick={() => setPalette(item.id)}><span className="palette-swatches">{item.colors.map(color => <i key={color} style={{ background: color }} />)}</span><strong>{item.name}</strong>{palette === item.id && <small>Selecionada</small>}</button>)}</div></fieldset>
       <div className="settings-form-grid"><label>Endereço público<div className="slug-input"><span>/profissional/</span><input name="slug" required maxLength={60} defaultValue={data.profile.slug} placeholder="ana-fisiopelvica" /></div></label><label>Chamada principal<input name="headline" maxLength={140} defaultValue={data.profile.headline} placeholder="Cuidado especializado em cada fase da mulher" /></label><label className="settings-wide-field">Apresentação<textarea name="bio" rows={5} maxLength={1200} defaultValue={data.profile.bio} placeholder="Conte sobre sua atuação, experiência e forma de cuidar." /></label><label className="settings-wide-field">Formação e especialidades<textarea name="education" rows={3} maxLength={600} defaultValue={data.profile.education} placeholder="Formação, pós-graduações e áreas de atuação." /></label><label>WhatsApp<input name="whatsapp" inputMode="numeric" maxLength={30} defaultValue={data.profile.whatsapp || data.professional.phone} placeholder="5581999999999" /></label><label>Instagram<input name="instagram" maxLength={100} defaultValue={data.profile.instagram} placeholder="seuusuario" /></label></div>
       <fieldset><legend>Serviços exibidos</legend><div className="public-options">{data.services.length ? data.services.map(item => <label className="check-row" key={item.id}><input name="serviceIds" value={item.id} type="checkbox" defaultChecked={data.profile.serviceIds.includes(item.id)} /> {item.name}</label>) : <p className="muted">Cadastre tipos de atendimento para exibi-los aqui.</p>}</div></fieldset>
