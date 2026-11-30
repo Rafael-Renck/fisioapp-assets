@@ -26,6 +26,12 @@ export type Space = {
   accessMode?: "subscription" | "demo";
   demoStartedAt?: string;
   demoEndsAt?: string;
+  subscriptionStatus?: "none" | "contract_pending" | "payment_pending" | "active";
+  subscriptionRequest?: {
+    legalName: string; taxId: string; address: string; email: string; phone: string;
+    plan: string; requestedAt: string; acceptedAt: string; acceptedIp: string;
+    contractVersion: string; activatedAt?: string;
+  };
 };
 export type SpaceAccess = { mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null };
 export function spaceAccess(space: Space, now = Date.now()): SpaceAccess {
@@ -139,7 +145,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
   }
   return { user, space };
 }
-export function publicUser(user: User, space?: Space) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceAccess: space ? spaceAccess(space) : null, mustChangePassword: !!user.mustChangePassword }; }
+export function publicUser(user: User, space?: Space) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceAccess: space ? spaceAccess(space) : null, subscriptionStatus: space?.subscriptionStatus || (space?.accessMode === "subscription" ? "active" : "none"), mustChangePassword: !!user.mustChangePassword }; }
 export async function physioSpace(request: Request) {
   const session = await getSession(request);
   return session && session.user.role !== "patient" && !session.user.mustChangePassword ? session.space?.id || null : null;

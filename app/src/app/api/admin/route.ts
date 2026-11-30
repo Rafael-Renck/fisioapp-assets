@@ -99,6 +99,8 @@ export async function PATCH(request: Request) {
         delete space.demoStartedAt;
         delete space.demoEndsAt;
         space.status = "active";
+        space.subscriptionStatus = "active";
+        if (space.subscriptionRequest) space.subscriptionRequest.activatedAt = new Date().toISOString();
         return space;
       }
       throw new Error("Ação desconhecida.");

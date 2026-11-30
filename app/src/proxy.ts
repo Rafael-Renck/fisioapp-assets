@@ -21,4 +21,4 @@ export async function proxy(request: NextRequest) {
   if (session.user.mustChangePassword && path !== "/configuracoes") return NextResponse.redirect(new URL("/configuracoes", request.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/", "/agenda/:path*", "/doulagem/:path*", "/doulagem", "/minhas-contracoes", "/convite/:path*", "/cadastro-paciente/:path*", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };
+export const config = { matcher: ["/", "/agenda/:path*", "/doulagem/:path*", "/doulagem", "/minhas-contracoes", "/convite/:path*", "/cadastro-paciente/:path*", "/assinatura", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };
