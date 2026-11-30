@@ -8,7 +8,8 @@ const digits = (value: unknown) => String(value || "").replace(/\D/g, "");
 
 export async function GET(request: Request) {
   const session = await getSession(request);
-  if (!session?.space || session.user.role === "owner" || !isManager(session.user.role)) return noStore(Response.json({ error: "Acesso não autorizado." }, { status: 401 }));
+  if (session?.user.role === "owner") return noStore(Response.json({ owner: true }));
+  if (!session?.space || !isManager(session.user.role)) return noStore(Response.json({ error: "Acesso não autorizado." }, { status: 401 }));
   return noStore(Response.json({
     spaceName: session.space.name, plan: session.space.plan,
     status: session.space.subscriptionStatus || (session.space.accessMode === "subscription" ? "active" : "none"),
