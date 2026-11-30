@@ -172,6 +172,19 @@ export async function updatePresence(request: Request, path: string, feature: st
     else platform.usageCounters.push({ spaceId, date: today, feature, count: 1, lastUsedAt: new Date(now).toISOString() });
   });
 }
+export async function recordUsage(request: Request, feature: string) {
+  const raw = readCookie(request); if (!raw) return;
+  const hash = tokenHash(raw), now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
+  await updatePlatform(platform => {
+    const session = platform.sessions.find(item => item.tokenHash === hash && item.expiresAt > now); if (!session) return;
+    const user = platform.users.find(item => item.id === session.userId); if (!user) return;
+    const spaceId = user.role === "owner" && session.supportSpaceId ? session.supportSpaceId : user.spaceId; if (!spaceId) return;
+    platform.usageCounters ||= [];
+    const counter = platform.usageCounters.find(item => item.spaceId === spaceId && item.date === today && item.feature === feature);
+    if (counter) { counter.count++; counter.lastUsedAt = new Date(now).toISOString(); }
+    else platform.usageCounters.push({ spaceId, date: today, feature, count: 1, lastUsedAt: new Date(now).toISOString() });
+  });
+}
 export async function setSupportSpace(request: Request, spaceId: string | null) {
   const raw = readCookie(request); if (!raw) throw new Error("Sessão não encontrada.");
   const hash = tokenHash(raw);

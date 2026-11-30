@@ -1,4 +1,4 @@
-import { getSession, noStore, physioSpace } from "../../../../lib/platform";
+import { getSession, noStore, physioSpace, recordUsage } from "../../../../lib/platform";
 import { interpretAssistantMessage, type AssistantDraft } from "../../../../lib/assistant-operations";
 
 export const runtime = "nodejs";
@@ -16,7 +16,9 @@ export async function POST(request: Request) {
     const body = await request.json() as { message?: unknown; draft?: AssistantDraft };
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 2000) : "";
     if (!message) throw new Error("Escreva o que deseja fazer.");
-    return noStore(Response.json(await interpretAssistantMessage(spaceId, message, body.draft || {})));
+    const result = await interpretAssistantMessage(spaceId, message, body.draft || {});
+    await recordUsage(request, "Luma");
+    return noStore(Response.json(result));
   } catch (error) {
     return noStore(Response.json({ error: error instanceof Error ? error.message : "Não foi possível conversar com a Luma." }, { status: 400 }));
   }

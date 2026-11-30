@@ -18,6 +18,7 @@ export async function proxy(request: NextRequest) {
   if (path === "/minhas-contracoes") return NextResponse.redirect(new URL("/doulagem/contracoes", request.url));
   if (path === "/login" || path === "/setup" || path.startsWith("/convite/")) return NextResponse.redirect(new URL(session.user.mustChangePassword ? "/configuracoes" : "/", request.url));
   if (path === "/admin") return NextResponse.redirect(new URL(session.user.role === "owner" ? "/configuracoes" : "/", request.url));
+  if (path.startsWith("/admin/saude") && (session.user.role !== "owner" || session.supportMode)) return NextResponse.redirect(new URL("/", request.url));
   if (session.user.mustChangePassword && path !== "/configuracoes") return NextResponse.redirect(new URL("/configuracoes", request.url));
   return NextResponse.next();
 }

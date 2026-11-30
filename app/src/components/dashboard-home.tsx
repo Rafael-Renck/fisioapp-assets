@@ -8,7 +8,8 @@ import type { Status } from "../lib/store";
 
 type Appointment = { id: string; patientId: string; patientName: string; patientActive: boolean; date: string; time: string; duration: number; status: Status; serviceName: string; hasEvolution: boolean };
 type Pending = Appointment & { kind: "outcome" | "evolution" };
-type Dashboard = { today: string; canAccessClinical: boolean; sessions: Appointment[]; pending: Pending[]; totals: { today: number; unconfirmed: number; pending: number } };
+type OnboardingStep = { id: string; label: string; description: string; href: string; complete: boolean };
+type Dashboard = { today: string; canAccessClinical: boolean; sessions: Appointment[]; pending: Pending[]; totals: { today: number; unconfirmed: number; pending: number }; onboarding: OnboardingStep[] | null };
 type Action = { session: Appointment; status: Status; label: string };
 type DailyMessage = { lead: string; emphasis: string; support: string };
 
@@ -81,6 +82,7 @@ export function DashboardHome() {
   const completedToday = data?.sessions.filter(session => finalStatus(session.status)).length ?? 0;
   const dayProgress = data?.totals.today ? Math.round((completedToday / data.totals.today) * 100) : 0;
   const evolutionLink = (session: Appointment) => `/pacientes/${encodeURIComponent(session.patientId)}?aba=evolucoes&data=${session.date}`;
+  const onboarding = data?.onboarding || [], onboardingDone = onboarding.filter(item => item.complete).length;
   const outcomeActions = (session: Appointment) => <>
     {session.patientActive && session.status === "Agendado" && <button disabled={busy} onClick={() => changeStatus(session, "Confirmado")}>Confirmar</button>}
     {session.patientActive && !finalStatus(session.status) && <>
@@ -96,6 +98,7 @@ export function DashboardHome() {
       <div className="home-focus-card"><div className="home-focus-top"><span className="home-focus-icon"><Icon name="calendar" size={19} /></span><span className="date-chip">{data?.today ? dateLabel(data.today) : "Hoje"}</span></div><strong>{data?.totals.today ?? "—"}</strong><p>{data?.totals.today === 1 ? "atendimento programado" : "atendimentos programados"}</p><div className="home-progress" aria-label={`${dayProgress}% da agenda concluída`}><span style={{ width: `${dayProgress}%` }} /></div><small><b>{completedToday}</b> concluído(s) · <b>{data?.totals.unconfirmed ?? "—"}</b> a confirmar</small></div>
       <span className="home-hero-orb one" aria-hidden="true" /><span className="home-hero-orb two" aria-hidden="true" />
     </section>
+    {onboarding.length > 0 && onboardingDone < onboarding.length && <section className="onboarding-card"><div className="onboarding-summary"><div><p className="eyebrow">PRIMEIROS PASSOS</p><h2>Deixe seu FisioApp pronto para trabalhar</h2><p>Complete estas etapas no seu ritmo. O progresso é atualizado automaticamente.</p></div><div className="onboarding-progress"><strong>{onboardingDone}/{onboarding.length}</strong><span><i style={{ width: `${Math.round(onboardingDone / onboarding.length * 100)}%` }} /></span><small>{Math.round(onboardingDone / onboarding.length * 100)}% concluído</small></div></div><div className="onboarding-steps">{onboarding.map((item, index) => <article className={item.complete ? "complete" : ""} key={item.id}><span>{item.complete ? "✓" : index + 1}</span><div><strong>{item.label}</strong><small>{item.complete ? "Concluído" : item.description}</small></div>{item.complete ? <b>Feito</b> : item.href === "#luma" ? <button type="button" onClick={() => window.dispatchEvent(new Event("fisioapp:open-luma"))}>Começar →</button> : <Link href={item.href}>Começar →</Link>}</article>)}</div></section>}
     {notice && <div className="success-message" role="status">{notice}<button className="icon-button" onClick={() => setNotice("")} aria-label="Dispensar mensagem">×</button></div>}
     {error && <div className="agenda-alert home-error" role="alert">{error} <button className="secondary" onClick={() => load().catch(err => setError(err.message))}>Tentar novamente</button></div>}
     <section className="stats-grid home-stats" aria-label="Resumo do dia">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icon";
 
 type Draft = Record<string, string | boolean>;
@@ -13,6 +13,7 @@ export function AiAssistant() {
   const [draft, setDraft] = useState<Draft>({});
   const [pending, setPending] = useState<AssistantResult | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { const open = () => dialog.current?.showModal(); window.addEventListener("fisioapp:open-luma", open); return () => window.removeEventListener("fisioapp:open-luma", open); }, []);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget, data = new FormData(form), message = String(data.get("message") || "").trim();
