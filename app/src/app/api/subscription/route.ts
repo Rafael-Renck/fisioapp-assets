@@ -1,8 +1,8 @@
 import { getSession, isManager, noStore, updatePlatform } from "../../../lib/platform";
 import { requireObject } from "../../../lib/store";
+import { SUBSCRIPTION_CONTRACT_VERSION, subscriptionContractNumber } from "../../../lib/subscription-contract";
 
 export const runtime = "nodejs";
-const CONTRACT_VERSION = "2026-11-30.1";
 const clean = (value: unknown, limit: number) => String(value || "").trim().slice(0, limit);
 const digits = (value: unknown) => String(value || "").replace(/\D/g, "");
 
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     spaceName: session.space.name, plan: session.space.plan,
     status: session.space.subscriptionStatus || (session.space.accessMode === "subscription" ? "active" : "none"),
     request: session.space.subscriptionRequest || null,
-    contractVersion: CONTRACT_VERSION,
+    spaceId: session.space.id, contractVersion: SUBSCRIPTION_CONTRACT_VERSION,
   }));
 }
 
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       if (!space) throw new Error("Consultório não encontrado.");
       if (space.accessMode !== "demo") throw new Error("Este consultório já possui uma assinatura.");
       space.subscriptionStatus = "payment_pending";
-      space.subscriptionRequest = { legalName, taxId, address, email, phone, plan: space.plan, requestedAt: now, acceptedAt: now, acceptedIp, contractVersion: CONTRACT_VERSION };
+      space.subscriptionRequest = { legalName, taxId, address, email, phone, plan: space.plan, requestedAt: now, acceptedAt: now, acceptedIp, contractVersion: SUBSCRIPTION_CONTRACT_VERSION, contractNumber: subscriptionContractNumber(space.id, now) };
       return space.subscriptionRequest;
     });
     return noStore(Response.json({ status: "payment_pending", request: result }, { status: 201 }));

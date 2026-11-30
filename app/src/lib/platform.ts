@@ -30,7 +30,7 @@ export type Space = {
   subscriptionRequest?: {
     legalName: string; taxId: string; address: string; email: string; phone: string;
     plan: string; requestedAt: string; acceptedAt: string; acceptedIp: string;
-    contractVersion: string; activatedAt?: string;
+    contractVersion: string; contractNumber: string; activatedAt?: string;
   };
 };
 export type SpaceAccess = { mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null };
