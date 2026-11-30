@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { getSession, hashPassword, noStore, normalizeEmail, readPlatform, spaceAccess, updatePlatform, validEmail, validPassword, type Space, type User } from "../../../lib/platform";
+import { normalizeClinicModules } from "../../../lib/modules";
 export const runtime = "nodejs";
 async function owner(request: Request) { return (await getSession(request))?.user.role === "owner"; }
 const denied = () => noStore(Response.json({ error: "Acesso exclusivo do dono do sistema." }, { status: 403 }));
@@ -18,8 +19,10 @@ export async function POST(request: Request) {
     const body = await request.json();
     const name = String(body.name || "").trim(), email = normalizeEmail(body.email), password = body.password;
     const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+    const modules = normalizeClinicModules(body.modules);
     const demoDays = Number(body.demoDays);
     if (!name || name.length > 120 || !validEmail(email) || !validPassword(password)) throw new Error("Informe nome, e-mail válido e senha temporária de pelo menos 12 caracteres.");
+    if (!modules.length) throw new Error("Selecione pelo menos um módulo para o consultório.");
     if (accessMode === "demo" && (!Number.isInteger(demoDays) || demoDays < 1 || demoDays > 365)) throw new Error("A demonstração deve durar entre 1 e 365 dias.");
     if (body.useLegacyData) {
       const legacyFile = path.join(process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data"), "fisioapp.json");
@@ -30,7 +33,7 @@ export async function POST(request: Request) {
       if (platform.users.some(user => user.email === email)) throw new Error("Este e-mail já está cadastrado.");
       if (body.useLegacyData && platform.spaces.some(item => item.id === "legacy")) throw new Error("Os dados antigos já foram atribuídos.");
       const createdAt = new Date();
-      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode };
+      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode, modules };
       if (accessMode === "demo") {
         item.demoStartedAt = createdAt.toISOString();
         item.demoEndsAt = new Date(createdAt.getTime() + demoDays * 86_400_000).toISOString();
@@ -71,13 +74,16 @@ export async function PATCH(request: Request) {
         const email = normalizeEmail(body.email);
         const plan = String(body.plan || "").trim();
         const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+        const modules = normalizeClinicModules(body.modules);
         const demoDays = Number(body.demoDays);
         if (!name || name.length > 120 || !validEmail(email) || !plan || plan.length > 80) throw new Error("Dados do consultório inválidos.");
+        if (!modules.length) throw new Error("Selecione pelo menos um módulo para o consultório.");
         if (platform.users.some(item => item.id !== user.id && item.email === email)) throw new Error("Este e-mail já está cadastrado.");
         if (accessMode === "demo" && (!Number.isInteger(demoDays) || demoDays < 1 || demoDays > 365)) throw new Error("A demonstração deve durar entre 1 e 365 dias.");
         space.name = name;
         space.plan = plan;
         space.accessMode = accessMode;
+        space.modules = modules;
         user.email = email;
         if (newCredentials) Object.assign(user, newCredentials, { mustChangePassword: true });
         if (accessMode === "demo") {

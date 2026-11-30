@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { readDb } from "./store";
 import { ensureDailyBackup, readDocument, writeDocument } from "./persistence";
+import { normalizeClinicModules, type ClinicModule } from "./modules";
 
 const scrypt = promisify(scryptCallback);
 const dataDir = process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data");
@@ -24,6 +25,7 @@ export type Space = {
   status: "active" | "suspended";
   createdAt: string;
   accessMode?: "subscription" | "demo";
+  modules?: ClinicModule[];
   demoStartedAt?: string;
   demoEndsAt?: string;
   subscriptionStatus?: "none" | "contract_pending" | "payment_pending" | "active";
@@ -153,7 +155,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
   }
   return { user, space, supportMode };
 }
-export function publicUser(user: User, space?: Space, supportMode = false) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: supportMode ? space?.id : user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceAccess: space ? spaceAccess(space) : null, subscriptionStatus: space?.subscriptionStatus || (space?.accessMode === "subscription" ? "active" : "none"), supportMode, mustChangePassword: !!user.mustChangePassword }; }
+export function publicUser(user: User, space?: Space, supportMode = false) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: supportMode ? space?.id : user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceModules: space ? normalizeClinicModules(space.modules) : [], spaceAccess: space ? spaceAccess(space) : null, subscriptionStatus: space?.subscriptionStatus || (space?.accessMode === "subscription" ? "active" : "none"), supportMode, mustChangePassword: !!user.mustChangePassword }; }
 
 export async function updatePresence(request: Request, path: string, feature: string) {
   const raw = readCookie(request); if (!raw) return;

@@ -8,6 +8,7 @@ import { Icon, type IconName } from "./icon";
 import { LogoutButton } from "./account-actions";
 import { AiAssistant } from "./ai-assistant";
 import { SuperadminSupportSwitcher } from "./superadmin-support-switcher";
+import { ALL_CLINIC_MODULES, moduleForPath, type ClinicModule } from "../lib/modules";
 
 const navigation: { label: string; icon: IconName; href?: string; ownerOnly?: boolean }[] = [
   { label: "Início", icon: "home", href: "/" },
@@ -34,11 +35,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [spaceAccess, setSpaceAccess] = useState<{ mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null } | null>(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState("none");
   const [supportMode, setSupportMode] = useState(false);
+  const [spaceModules, setSpaceModules] = useState<ClinicModule[]>([...ALL_CLINIC_MODULES]);
   const [moreOpen, setMoreOpen] = useState(false);
-  useEffect(() => { fetch("/api/auth/me").then(response => response.ok ? response.json() : null).then(user => { if (user?.spaceName) setSpaceName(user.spaceName); if (user?.role === "owner") setIsOwner(true); if (user?.role) setRole(user.role); if (user?.spaceAccess) setSpaceAccess(user.spaceAccess); if (user?.subscriptionStatus) setSubscriptionStatus(user.subscriptionStatus); setSupportMode(!!user?.supportMode); }).catch(() => undefined); }, []);
+  useEffect(() => { fetch("/api/auth/me").then(response => response.ok ? response.json() : null).then(user => { if (user?.spaceName) setSpaceName(user.spaceName); if (user?.role === "owner") setIsOwner(true); if (user?.role) setRole(user.role); if (Array.isArray(user?.spaceModules)) setSpaceModules(user.spaceModules); if (user?.spaceAccess) setSpaceAccess(user.spaceAccess); if (user?.subscriptionStatus) setSubscriptionStatus(user.subscriptionStatus); setSupportMode(!!user?.supportMode); }).catch(() => undefined); }, []);
   useEffect(() => { const ping = () => fetch("/api/presence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: pathname }), keepalive: true }).catch(() => undefined); ping(); const timer = window.setInterval(ping, 60_000); return () => window.clearInterval(timer); }, [pathname]);
   useEffect(() => { setMoreOpen(false); }, [pathname]);
-  const visibleNavigation = navigation.filter(item => (!item.ownerOnly || isOwner && !supportMode) && (fiscalEnabled || item.label !== "Fiscal") && (role !== "reception" || !["Doulagem", "Marketing", "Solicitações", "Fiscal", "Relatórios", "Prontuários"].includes(item.label)));
+  const visibleNavigation = navigation.filter(item => (!item.ownerOnly || isOwner && !supportMode) && (fiscalEnabled || item.label !== "Fiscal") && (!item.href || !moduleForPath(item.href) || spaceModules.includes(moduleForPath(item.href)!)) && (role !== "reception" || !["Doulagem", "Marketing", "Solicitações", "Fiscal", "Relatórios", "Prontuários"].includes(item.label)));
   const mobilePrimary = visibleNavigation.slice(0, 4);
   const mobileMore = visibleNavigation.slice(4);
   if (["/login", "/setup", "/admin", "/minhas-contracoes"].includes(pathname) || pathname.startsWith("/convite/") || pathname.startsWith("/cadastro-paciente/") || pathname.startsWith("/profissional/")) return <>{children}</>;
