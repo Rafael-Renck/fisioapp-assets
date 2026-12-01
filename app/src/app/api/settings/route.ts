@@ -32,6 +32,12 @@ export async function PUT(request: Request) {
         if (!displayName || displayName.length > 120 || registration.length > 80 || phone.length > 40 || email.length > 254 || pixKey.length > 160) throw new Error("Dados do perfil inválidos.");
         db.profile = { ...db.profile, displayName, registration, phone, email, pixKey }; return db.profile;
       }
+      if (body.action === "document_branding") {
+        const documentLogo = String(body.documentLogo || ""), documentAccent = String(body.documentAccent || "#206f5f");
+        if (documentLogo && (!/^data:image\/(png|jpeg|webp);base64,/.test(documentLogo) || documentLogo.length > 750_000)) throw new Error("A marca enviada é inválida ou muito grande.");
+        if (!/^#[0-9a-f]{6}$/i.test(documentAccent)) throw new Error("Escolha uma cor válida.");
+        db.profile = { ...db.profile, documentLogo, documentAccent }; return db.profile;
+      }
       if (body.action === "location") {
         const name = String(body.name || "").trim(), address = String(body.address || "").trim();
         if (!name || name.length > 120 || address.length > 240 || typeof body.active !== "boolean") throw new Error("Dados do local inválidos.");

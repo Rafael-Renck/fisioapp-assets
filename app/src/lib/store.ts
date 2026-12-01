@@ -39,7 +39,7 @@ export type PublicProfessionalProfile = {
   palette: "natural" | "terracotta" | "lavender" | "ocean";
 };
 export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
-export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
+export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string; documentLogo?: string; documentAccent?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
 export type FiscalConfig = { taxpayerType: "individual" | "company"; legalName: string; taxId: string; municipalRegistration: string; municipality: string; serviceCode: string; taxRegime: string };
 export type FiscalDocument = { id: string; kind: "internal_receipt" | "receita_saude" | "nfse"; status: "draft" | "issued" | "canceled"; testMode: true; patientId: string; patientName: string; patientTaxId: string; sourceType: "session" | "doula_deposit" | "doula_installment" | "manual"; sourceId: string; description: string; amountCents: number; issueDate: string; externalNumber: string; createdAt: string };
 export type AnamnesisData = { chiefComplaint: string; currentHistory: string; pastHistory: string; medications: string; physicalExam: string; goals: string; proposedTreatment: string; bodyRegions: string };

@@ -9,6 +9,7 @@ import { Icon } from "../../components/icon";
 import { WhatsAppAssistantSettings } from "../../components/whatsapp-assistant-settings";
 import { ProfessionalPageSettings } from "../../components/professional-page-settings";
 import { ClinicalFormBuilder } from "../../components/clinical-form-builder";
+import { DocumentBrandingSettings } from "../../components/document-branding-settings";
 import type { ClinicalFormField, ClinicalFormsConfig, Config, Location, Profile, Service } from "../../lib/store";
 
 type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config; clinicalRecordMode: "pelvic" | "trauma_orthopedics" | "both"; clinicalFormsConfig: ClinicalFormsConfig };
@@ -68,6 +69,10 @@ export default function SettingsPage() {
 
       <SettingsSection icon="sparkles" title="Página profissional" description="Divulgue seus serviços e receba solicitações de atendimento">
         <ProfessionalPageSettings />
+      </SettingsSection>
+
+      <SettingsSection icon="notes" title="Identidade dos documentos" description="Use sua marca e suas cores nos PDFs" meta={data.profile.documentLogo ? "Marca configurada" : "FisioApp"}>
+        <DocumentBrandingSettings profile={data.profile} onSave={save} />
       </SettingsSection>
 
       <SettingsSection icon="notes" title="Modelos de prontuário" description="Defina quais formulários clínicos ficam disponíveis" meta={data.clinicalRecordMode === "pelvic" ? "Pélvica" : data.clinicalRecordMode === "trauma_orthopedics" ? "Traumato e Ortopedia" : "Pélvica e Traumato"}>
