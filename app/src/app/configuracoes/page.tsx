@@ -10,7 +10,7 @@ import { WhatsAppAssistantSettings } from "../../components/whatsapp-assistant-s
 import { ProfessionalPageSettings } from "../../components/professional-page-settings";
 import type { Config, Location, Profile, Service } from "../../lib/store";
 
-type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config };
+type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config; clinicalRecordMode: "pelvic" | "trauma_orthopedics" | "both" };
 const weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 export default function SettingsPage() {
@@ -67,6 +67,13 @@ export default function SettingsPage() {
 
       <SettingsSection icon="sparkles" title="Página profissional" description="Divulgue seus serviços e receba solicitações de atendimento">
         <ProfessionalPageSettings />
+      </SettingsSection>
+
+      <SettingsSection icon="notes" title="Modelos de prontuário" description="Defina quais formulários clínicos ficam disponíveis" meta={data.clinicalRecordMode === "pelvic" ? "Pélvica" : data.clinicalRecordMode === "trauma_orthopedics" ? "Traumato e Ortopedia" : "Pélvica e Traumato"}>
+        <form className="settings-form" onSubmit={event => { const f = fields(event); save({ action: "clinical_records", clinicalRecordMode: f.get("clinicalRecordMode") }, "Modelos de prontuário atualizados."); }}>
+          <label>Formulários clínicos<select name="clinicalRecordMode" defaultValue={data.clinicalRecordMode}><option value="pelvic">Somente Fisioterapia Pélvica</option><option value="trauma_orthopedics">Somente Traumato e Ortopedia</option><option value="both">Pélvica e Traumato e Ortopedia</option></select><small>Em “Ambas”, a área escolhida no cadastro do paciente define os formulários exibidos.</small></label>
+          <button className="primary">Salvar modelos</button>
+        </form>
       </SettingsSection>
 
       <SettingsSection icon="patients" title="Perfil profissional" description="Nome, registro e contato exibidos no seu espaço" meta={data.profile.displayName || "Não preenchido"}>

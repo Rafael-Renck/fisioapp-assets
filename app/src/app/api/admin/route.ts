@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const name = String(body.name || "").trim(), email = normalizeEmail(body.email), password = body.password;
     const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+    const clinicalRecordMode = ["pelvic", "trauma_orthopedics", "both"].includes(body.clinicalRecordMode) ? body.clinicalRecordMode as Space["clinicalRecordMode"] : "pelvic";
     const modules = normalizeClinicModules(body.modules);
     const demoDays = Number(body.demoDays);
     if (!name || name.length > 120 || !validEmail(email) || !validPassword(password)) throw new Error("Informe nome, e-mail válido e senha temporária de pelo menos 12 caracteres.");
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       if (platform.users.some(user => user.email === email)) throw new Error("Este e-mail já está cadastrado.");
       if (body.useLegacyData && platform.spaces.some(item => item.id === "legacy")) throw new Error("Os dados antigos já foram atribuídos.");
       const createdAt = new Date();
-      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode, modules };
+      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode, modules, clinicalRecordMode };
       if (accessMode === "demo") {
         item.demoStartedAt = createdAt.toISOString();
         item.demoEndsAt = new Date(createdAt.getTime() + demoDays * 86_400_000).toISOString();
@@ -74,6 +75,7 @@ export async function PATCH(request: Request) {
         const email = normalizeEmail(body.email);
         const plan = String(body.plan || "").trim();
         const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+        const clinicalRecordMode = ["pelvic", "trauma_orthopedics", "both"].includes(body.clinicalRecordMode) ? body.clinicalRecordMode as Space["clinicalRecordMode"] : "pelvic";
         const modules = normalizeClinicModules(body.modules);
         const demoDays = Number(body.demoDays);
         if (!name || name.length > 120 || !validEmail(email) || !plan || plan.length > 80) throw new Error("Dados do consultório inválidos.");
@@ -84,6 +86,7 @@ export async function PATCH(request: Request) {
         space.plan = plan;
         space.accessMode = accessMode;
         space.modules = modules;
+        space.clinicalRecordMode = clinicalRecordMode;
         user.email = email;
         if (newCredentials) Object.assign(user, newCredentials, { mustChangePassword: true });
         if (accessMode === "demo") {

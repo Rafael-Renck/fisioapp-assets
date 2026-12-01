@@ -7,7 +7,7 @@ import { PelvisViewer } from "./pelvis-viewer";
 import { OrthopedicAssessmentForm, StrengthAssessmentForm } from "./trauma-record-forms";
 import type { AnamnesisData, ClinicalEntry, ClinicalReportData, EvolutionData, Location, OrthopedicAssessmentData, Patient, Profile, Service, Session, StrengthAssessmentData, TreatmentPlanData } from "../lib/store";
 
-type RecordData = { patient: Patient; entries: ClinicalEntry[]; appointments: Session[]; locations: Location[]; services: Service[]; profile: Profile; currentUserName: string };
+type RecordData = { patient: Patient; entries: ClinicalEntry[]; appointments: Session[]; locations: Location[]; services: Service[]; profile: Profile; currentUserName: string; clinicalRecordMode: "pelvic" | "trauma_orthopedics" | "both" };
 type Tab = "overview" | "anamnesis" | "evolutions" | "plan" | "reports" | "pelvis" | "orthopedic" | "strength";
 type AnamnesisEntry = Extract<ClinicalEntry, { kind: "anamnesis" }>;
 type EvolutionEntry = Extract<ClinicalEntry, { kind: "evolution" }>;
@@ -83,7 +83,8 @@ export function PatientRecord({ id, initialTab = "overview", initialDate }: { id
   const anamnesis = anamneses[0], plan = plans[0];
   const orthopedicAssessments = entries.filter((entry): entry is OrthopedicEntry => entry.kind === "orthopedic_assessment");
   const strengthAssessments = entries.filter((entry): entry is StrengthEntry => entry.kind === "strength_assessment");
-  const isTrauma = patient.clinicalArea === "trauma_orthopedics";
+  const traumaCareType = /joelho|quadril|ortop|traumato|musculoesquel|esportiv|ombro|coluna|tornozelo/i.test(patient.careType || "");
+  const isTrauma = record.clinicalRecordMode === "trauma_orthopedics" || record.clinicalRecordMode === "both" && (patient.clinicalArea === "trauma_orthopedics" || !patient.clinicalArea && traumaCareType);
   const tabs = isTrauma ? traumaTabs : pelvicTabs;
   const archived = patient.status === "Arquivado" || patient.status === "Alta";
   const upcoming = appointments.filter(item => item.date >= today() && !item.status.startsWith("Cancelado") && item.status !== "Não Compareceu").length;

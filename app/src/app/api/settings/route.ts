@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { forbidden, noStore, settingsSpace } from "../../../lib/platform";
+import { forbidden, noStore, readPlatform, settingsSpace, updatePlatform } from "../../../lib/platform";
 import { errorResponse, minutes, readDb, updateDb, type Location, type Service } from "../../../lib/store";
 export const runtime = "nodejs";
-export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config } = await readDb(id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config })); }
+export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config } = await readDb(id); const space = (await readPlatform()).spaces.find(item => item.id === id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config, clinicalRecordMode: space?.clinicalRecordMode || "pelvic" })); }
 export async function PUT(request: Request) {
   const id = await settingsSpace(request); if (!id) return forbidden();
   try {
     const body = await request.json();
+    if (body.action === "clinical_records") {
+      const clinicalRecordMode = String(body.clinicalRecordMode || "");
+      if (!["pelvic", "trauma_orthopedics", "both"].includes(clinicalRecordMode)) throw new Error("Selecione uma configuração de prontuário válida.");
+      const result = await updatePlatform(platform => { const space = platform.spaces.find(item => item.id === id); if (!space) throw new Error("Consultório não encontrado."); space.clinicalRecordMode = clinicalRecordMode as typeof space.clinicalRecordMode; return { clinicalRecordMode: space.clinicalRecordMode }; });
+      return noStore(Response.json(result));
+    }
     const result = await updateDb(id, db => {
       if (body.action === "profile") {
         const displayName = String(body.displayName || "").trim(), registration = String(body.registration || "").trim(), phone = String(body.phone || "").trim(), email = String(body.email || "").trim(), pixKey = String(body.pixKey || "").trim();
