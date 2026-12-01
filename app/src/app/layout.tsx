@@ -4,6 +4,7 @@ import { AppShell } from "../components/app-shell";
 import { PatientsProvider } from "../components/patients-provider";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://fisioappsaude.com"),
   title: "FisioApp",
   description: "Gestão clínica para fisioterapia",
 };

@@ -36,7 +36,7 @@ export type MarketingProfile = { specialties: string; audience: string; tone: st
 export type PublicProfessionalProfile = {
   enabled: boolean; slug: string; headline: string; bio: string; education: string; whatsapp: string; instagram: string;
   serviceIds: string[]; locationIds: string[]; profilePhoto: string; galleryImages: string[];
-  palette: "natural" | "terracotta" | "lavender" | "ocean";
+  palette: "natural" | "terracotta" | "lavender" | "ocean"; allowIndexing: boolean;
 };
 export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
 export type Profile = { displayName: string; registration: string; phone: string; email: string; pixKey?: string; signatureImage?: string; documentLogo?: string; documentAccent?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
@@ -83,7 +83,7 @@ function fileFor(spaceId: string) {
   if (!/^[a-f0-9]{32}$/.test(spaceId)) throw new Error("Espaço inválido.");
   return path.join(dataDir, "spaces", `${spaceId}.json`);
 }
-const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [], profilePhoto: "", galleryImages: [], palette: "natural" }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalFormsConfig: { orthopedic: [], strength: [] }, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
+const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [], profilePhoto: "", galleryImages: [], palette: "natural", allowIndexing: false }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalFormsConfig: { orthopedic: [], strength: [] }, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readDb(spaceId: string): Promise<Database> {

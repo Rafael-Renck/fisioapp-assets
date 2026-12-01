@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
     const locationIds = Array.isArray(body.locationIds) ? body.locationIds.map(String).filter(id => current.locations.some(item => item.id === id && item.active)) : [];
     const palettes = ["natural", "terracotta", "lavender", "ocean"] as const;
     const palette = palettes.includes(body.palette as typeof palettes[number]) ? body.palette as typeof palettes[number] : "natural";
-    const profile: PublicProfessionalProfile = { enabled, slug, headline: clean(body.headline, 140), bio: clean(body.bio, 1200), education: clean(body.education, 600), whatsapp: clean(body.whatsapp, 30).replace(/\D/g, ""), instagram: clean(body.instagram, 100).replace(/^@/, ""), serviceIds, locationIds, profilePhoto: current.publicProfile.profilePhoto || "", galleryImages: current.publicProfile.galleryImages || [], palette };
+    const profile: PublicProfessionalProfile = { enabled, slug, headline: clean(body.headline, 140), bio: clean(body.bio, 1200), education: clean(body.education, 600), whatsapp: clean(body.whatsapp, 30).replace(/\D/g, ""), instagram: clean(body.instagram, 100).replace(/^@/, ""), serviceIds, locationIds, profilePhoto: current.publicProfile.profilePhoto || "", galleryImages: current.publicProfile.galleryImages || [], palette, allowIndexing: body.allowIndexing === true };
     if (profile.whatsapp && profile.whatsapp.length < 10) throw new Error("Informe o WhatsApp com DDD.");
     await updateDb(spaceId, db => { db.publicProfile = profile; });
     return noStore(Response.json(profile));
