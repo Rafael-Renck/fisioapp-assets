@@ -5,6 +5,7 @@ export type Patient = {
   id: string; name: string; phone: string; email: string;
   birthDate?: string; insurance?: string; notes?: string;
   pregnant?: boolean; dueDate?: string; babyName?: string; careType?: string;
+  clinicalArea?: "pelvic" | "trauma_orthopedics";
   source?: string; referringDoctor?: string; status?: string;
   authorizationGuide?: string; authorizationGuideName?: string; selfRegisteredAt?: string; consentAt?: string;
   portalAccessActive?: boolean; dischargedAt?: string; createdAt?: string; updatedAt?: string;
@@ -45,11 +46,22 @@ export type AnamnesisData = { chiefComplaint: string; currentHistory: string; pa
 export type EvolutionData = { date: string; description: string };
 export type TreatmentPlanData = { diagnosis: string; startDate: string; reviewDate: string; status: "Ativo" | "Pausado" | "Concluído"; goals: string[]; interventions: { description: string; frequency: string; dosage: string }[] };
 export type ClinicalReportData = { title: string; date: string; purpose: string; assessment: string; findings: string; conclusion: string; recommendations: string; professionalName: string; professionalRegistration: string };
+export type BilateralMeasurement = { right: string; left: string };
+export type OrthopedicAssessmentData = {
+  date: string; joint: "Joelho" | "Quadril"; diagnosis: string; doctor: string;
+  measurements: Record<string, BilateralMeasurement>; ikdcScore: string; aclRsiScore: string; notes: string;
+};
+export type StrengthAssessmentData = {
+  date: string; diagnosis: string; doctor: string; measurements: Record<string, BilateralMeasurement>;
+  dischargePercentage: string; responsibleProfessional: string; testProfessional: string; notes: string;
+};
 export type ClinicalEntry =
   | { id: string; patientId: string; kind: "anamnesis"; createdAt: string; authorId: string; data: AnamnesisData }
   | { id: string; patientId: string; kind: "evolution"; createdAt: string; authorId: string; data: EvolutionData }
   | { id: string; patientId: string; kind: "plan"; createdAt: string; authorId: string; data: TreatmentPlanData }
-  | { id: string; patientId: string; kind: "report"; createdAt: string; authorId: string; data: ClinicalReportData };
+  | { id: string; patientId: string; kind: "report"; createdAt: string; authorId: string; data: ClinicalReportData }
+  | { id: string; patientId: string; kind: "orthopedic_assessment"; createdAt: string; authorId: string; data: OrthopedicAssessmentData }
+  | { id: string; patientId: string; kind: "strength_assessment"; createdAt: string; authorId: string; data: StrengthAssessmentData };
 export type DoulaInstallment = { id: string; dueDate: string; amountCents: number; paidAt: string | null };
 export type DoulaService = { description: string; amountCents: number | null };
 export type DoulaPaymentAllocation = { method: string; amountCents: number };

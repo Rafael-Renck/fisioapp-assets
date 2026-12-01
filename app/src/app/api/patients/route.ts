@@ -9,14 +9,16 @@ function patientFields(body: Record<string, unknown>): Omit<Patient, "id" | "cre
   const insurance = String(body.insurance || "").trim(), notes = String(body.notes || "").trim();
   const pregnant = body.pregnant === true, dueDate = String(body.dueDate || ""), babyName = String(body.babyName || "").trim();
   const careType = String(body.careType || "Default").trim() || "Default";
+  const clinicalArea = String(body.clinicalArea || "pelvic");
   const source = String(body.source || "").trim(), referringDoctor = String(body.referringDoctor || "").trim();
   if (name.length < 2 || name.length > 120 || email.length > 254 ||
       (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || phone.length > 30 ||
       insurance.length > 120 || notes.length > 2000 || careType.length > 120 ||
       source.length > 120 || referringDoctor.length > 120 || babyName.length > 120 ||
       (birthDate && !validDate(birthDate)) || (dueDate && !validDate(dueDate)) ||
+      (!["pelvic", "trauma_orthopedics"].includes(clinicalArea)) ||
       (!pregnant && (dueDate || babyName))) throw new Error("Informe um nome válido e revise os demais campos.");
-  return { name, email, phone, birthDate, insurance, notes, pregnant, dueDate, babyName, careType, source, referringDoctor };
+  return { name, email, phone, birthDate, insurance, notes, pregnant, dueDate, babyName, careType, clinicalArea: clinicalArea as Patient["clinicalArea"], source, referringDoctor };
 }
 
 export async function GET(request: Request) { const spaceId = await physioSpace(request); if (!spaceId) return forbidden(); return Response.json((await readDb(spaceId)).patients, { headers: { "Cache-Control": "no-store" } }); }

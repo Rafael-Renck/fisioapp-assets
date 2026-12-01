@@ -1,4 +1,4 @@
-import { requireObject, validDate, type AnamnesisData, type ClinicalReportData, type EvolutionData, type TreatmentPlanData } from "./store";
+import { requireObject, validDate, type AnamnesisData, type BilateralMeasurement, type ClinicalReportData, type EvolutionData, type OrthopedicAssessmentData, type StrengthAssessmentData, type TreatmentPlanData } from "./store";
 
 function field(input: Record<string, unknown>, key: string, label: string, max = 5000) {
   const value = input[key];
@@ -67,4 +67,29 @@ export function parseClinicalReport(value: unknown): ClinicalReportData {
   };
   if (!data.title || !validDate(data.date) || !data.assessment || !data.conclusion || !data.professionalName || !data.professionalRegistration) throw new Error("Informe título, data, avaliação, conclusão, nome e registro profissional.");
   return data;
+}
+
+function measurements(value: unknown): Record<string, BilateralMeasurement> {
+  const input = requireObject(value), result: Record<string, BilateralMeasurement> = {};
+  if (Object.keys(input).length > 30) throw new Error("Há medições demais nesta avaliação.");
+  for (const [key, raw] of Object.entries(input)) {
+    if (!/^[a-zA-Z0-9_]+$/.test(key)) throw new Error("Medição inválida.");
+    const item = requireObject(raw);
+    result[key] = { right: field(item, "right", "Valor direito", 30), left: field(item, "left", "Valor esquerdo", 30) };
+  }
+  return result;
+}
+
+export function parseOrthopedicAssessment(value: unknown): OrthopedicAssessmentData {
+  const input = requireObject(value), date = field(input, "date", "Data", 10), joint = String(input.joint || "");
+  if (!validDate(date) || !["Joelho", "Quadril"].includes(joint)) throw new Error("Revise a data e a articulação avaliada.");
+  const diagnosis = field(input, "diagnosis", "Diagnóstico");
+  if (!diagnosis) throw new Error("Informe o diagnóstico.");
+  return { date, joint: joint as OrthopedicAssessmentData["joint"], diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), ikdcScore: field(input, "ikdcScore", "IKDC", 20), aclRsiScore: field(input, "aclRsiScore", "ACL-RSI", 20), notes: field(input, "notes", "Observações") };
+}
+
+export function parseStrengthAssessment(value: unknown): StrengthAssessmentData {
+  const input = requireObject(value), date = field(input, "date", "Data", 10), diagnosis = field(input, "diagnosis", "Diagnóstico");
+  if (!validDate(date) || !diagnosis) throw new Error("Informe a data e o diagnóstico.");
+  return { date, diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), dischargePercentage: field(input, "dischargePercentage", "Percentual de alta", 20), responsibleProfessional: field(input, "responsibleProfessional", "Fisioterapeuta responsável", 160), testProfessional: field(input, "testProfessional", "Responsável pelos testes", 160), notes: field(input, "notes", "Observações") };
 }

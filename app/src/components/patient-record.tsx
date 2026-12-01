@@ -4,22 +4,30 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Icon } from "./icon";
 import { PelvisViewer } from "./pelvis-viewer";
-import type { AnamnesisData, ClinicalEntry, ClinicalReportData, EvolutionData, Location, Patient, Profile, Service, Session, TreatmentPlanData } from "../lib/store";
+import { OrthopedicAssessmentForm, StrengthAssessmentForm } from "./trauma-record-forms";
+import type { AnamnesisData, ClinicalEntry, ClinicalReportData, EvolutionData, Location, OrthopedicAssessmentData, Patient, Profile, Service, Session, StrengthAssessmentData, TreatmentPlanData } from "../lib/store";
 
 type RecordData = { patient: Patient; entries: ClinicalEntry[]; appointments: Session[]; locations: Location[]; services: Service[]; profile: Profile; currentUserName: string };
-type Tab = "overview" | "anamnesis" | "evolutions" | "plan" | "reports" | "pelvis";
+type Tab = "overview" | "anamnesis" | "evolutions" | "plan" | "reports" | "pelvis" | "orthopedic" | "strength";
 type AnamnesisEntry = Extract<ClinicalEntry, { kind: "anamnesis" }>;
 type EvolutionEntry = Extract<ClinicalEntry, { kind: "evolution" }>;
 type PlanEntry = Extract<ClinicalEntry, { kind: "plan" }>;
 type ReportEntry = Extract<ClinicalEntry, { kind: "report" }>;
-const tabs: { key: Tab; label: string }[] = [
+type OrthopedicEntry = Extract<ClinicalEntry, { kind: "orthopedic_assessment" }>;
+type StrengthEntry = Extract<ClinicalEntry, { kind: "strength_assessment" }>;
+const pelvicTabs: { key: Tab; label: string }[] = [
   { key: "overview", label: "Visão geral" }, { key: "anamnesis", label: "Anamnese" },
   { key: "evolutions", label: "Evoluções" }, { key: "plan", label: "Plano de tratamento" }, { key: "reports", label: "Laudos" }, { key: "pelvis", label: "Pelve 3D" },
+];
+const traumaTabs: { key: Tab; label: string }[] = [
+  { key: "overview", label: "Visão geral" }, { key: "orthopedic", label: "Avaliação funcional" },
+  { key: "strength", label: "Avaliação de força" }, { key: "evolutions", label: "Evoluções" },
+  { key: "plan", label: "Plano de tratamento" }, { key: "reports", label: "Laudos" },
 ];
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const dateLabel = (value: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "long", year: "numeric" }).format(new Date(`${value}T12:00:00Z`));
 const timestampLabel = (value: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
-const recordLabel = (entry: ClinicalEntry) => entry.kind === "anamnesis" ? "Anamnese" : entry.kind === "evolution" ? "Evolução" : entry.kind === "plan" ? "Plano de tratamento" : "Laudo";
+const recordLabel = (entry: ClinicalEntry) => entry.kind === "anamnesis" ? "Anamnese" : entry.kind === "evolution" ? "Evolução" : entry.kind === "plan" ? "Plano de tratamento" : entry.kind === "report" ? "Laudo" : entry.kind === "orthopedic_assessment" ? "Avaliação funcional" : "Avaliação de força";
 const text = (form: FormData, name: string) => String(form.get(name) || "").trim();
 const emptyIntervention = () => ({ description: "", frequency: "", dosage: "" });
 
@@ -51,14 +59,14 @@ export function PatientRecord({ id, initialTab = "overview", initialDate }: { id
   }, [id]);
   useEffect(() => { load().catch(cause => setError(cause instanceof Error ? cause.message : "Erro ao carregar.")); }, [load]);
 
-  async function save(kind: ClinicalEntry["kind"], data: AnamnesisData | EvolutionData | TreatmentPlanData | ClinicalReportData) {
+  async function save(kind: ClinicalEntry["kind"], data: AnamnesisData | EvolutionData | TreatmentPlanData | ClinicalReportData | OrthopedicAssessmentData | StrengthAssessmentData) {
     setBusy(true); setNotice("");
     try {
       const response = await fetch(`/api/patients/${encodeURIComponent(id)}/record`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, data }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível salvar.");
       await load();
-      setNotice(kind === "evolution" ? "Evolução registrada." : kind === "anamnesis" ? "Anamnese salva. A versão anterior foi preservada." : kind === "report" ? "Laudo salvo. As versões anteriores permanecem no histórico." : "Plano salvo. A versão anterior foi preservada.");
+      setNotice(kind === "evolution" ? "Evolução registrada." : kind === "anamnesis" ? "Anamnese salva. A versão anterior foi preservada." : kind === "report" ? "Laudo salvo. As versões anteriores permanecem no histórico." : kind === "orthopedic_assessment" ? "Avaliação funcional salva." : kind === "strength_assessment" ? "Avaliação de força salva." : "Plano salvo. A versão anterior foi preservada.");
       return true;
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Não foi possível salvar."); return false; }
     finally { setBusy(false); }
@@ -73,6 +81,10 @@ export function PatientRecord({ id, initialTab = "overview", initialDate }: { id
   const plans = entries.filter((entry): entry is PlanEntry => entry.kind === "plan");
   const reports = entries.filter((entry): entry is ReportEntry => entry.kind === "report");
   const anamnesis = anamneses[0], plan = plans[0];
+  const orthopedicAssessments = entries.filter((entry): entry is OrthopedicEntry => entry.kind === "orthopedic_assessment");
+  const strengthAssessments = entries.filter((entry): entry is StrengthEntry => entry.kind === "strength_assessment");
+  const isTrauma = patient.clinicalArea === "trauma_orthopedics";
+  const tabs = isTrauma ? traumaTabs : pelvicTabs;
   const archived = patient.status === "Arquivado" || patient.status === "Alta";
   const upcoming = appointments.filter(item => item.date >= today() && !item.status.startsWith("Cancelado") && item.status !== "Não Compareceu").length;
 
@@ -143,19 +155,22 @@ export function PatientRecord({ id, initialTab = "overview", initialDate }: { id
 
   return <div className="record-page">
     <Link href="/pacientes" className="record-back"><Icon name="arrow" size={16} /> Pacientes</Link>
-    <header className="panel record-hero"><span className="record-avatar">{patient.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR")}</span><div className="record-hero-copy"><p className="eyebrow">PRONTUÁRIO DO PACIENTE</p><h1>{patient.name}</h1><p>{patient.id} {patient.careType && patient.careType !== "Default" ? `· ${patient.careType}` : ""}{patient.status === "Alta" && patient.dischargedAt ? ` · Alta em ${timestampLabel(patient.dischargedAt)}` : ""}</p></div><span className={`record-status ${archived ? "archived" : ""}`}>{patient.status === "Alta" ? "Alta" : archived ? "Arquivado" : "Ativo"}</span></header>
+    <header className="panel record-hero"><span className="record-avatar">{patient.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR")}</span><div className="record-hero-copy"><p className="eyebrow">{isTrauma ? "PRONTUÁRIO · TRAUMATO E ORTOPEDIA" : "PRONTUÁRIO · FISIOTERAPIA PÉLVICA"}</p><h1>{patient.name}</h1><p>{patient.id} {patient.careType && patient.careType !== "Default" ? `· ${patient.careType}` : ""}{patient.status === "Alta" && patient.dischargedAt ? ` · Alta em ${timestampLabel(patient.dischargedAt)}` : ""}</p></div><span className={`record-status ${archived ? "archived" : ""}`}>{patient.status === "Alta" ? "Alta" : archived ? "Arquivado" : "Ativo"}</span></header>
     <div className="record-tabs" role="tablist" aria-label="Seções do prontuário">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "selected" : ""} onClick={() => { setTab(item.key); setNotice(""); }}>{item.label}</button>)}</div>
     {notice && <div className="success-message record-notice" role="status"><Icon name="check" size={17} />{notice}<button className="icon-button" onClick={() => setNotice("")} aria-label="Fechar aviso"><Icon name="close" size={15} /></button></div>}
     {archived && tab !== "overview" && <p className="agenda-alert">Paciente inativo. O prontuário está disponível para consulta; reative o cadastro para adicionar registros.</p>}
 
     {tab === "overview" && <div className="record-overview">
-      <section className="panel record-panel"><div className="record-panel-heading"><h2>Resumo clínico</h2><span>Atualizado conforme os registros</span></div><div className="record-facts"><div><small>Queixa principal</small><strong>{anamnesis?.data.chiefComplaint || "Ainda não informada"}</strong></div><div><small>Diagnóstico fisioterapêutico</small><strong>{plan?.data.diagnosis || "Plano ainda não cadastrado"}</strong></div><div><small>Última evolução</small><strong>{evolutions[0] ? dateLabel(evolutions[0].data.date) : "Nenhuma evolução"}</strong></div><div><small>Próximos atendimentos</small><strong>{upcoming}</strong></div></div></section>
+      <section className="panel record-panel"><div className="record-panel-heading"><h2>Resumo clínico</h2><span>Atualizado conforme os registros</span></div><div className="record-facts"><div><small>{isTrauma ? "Última avaliação" : "Queixa principal"}</small><strong>{isTrauma ? orthopedicAssessments[0] ? `${orthopedicAssessments[0].data.joint} · ${dateLabel(orthopedicAssessments[0].data.date)}` : "Ainda não registrada" : anamnesis?.data.chiefComplaint || "Ainda não informada"}</strong></div><div><small>Diagnóstico fisioterapêutico</small><strong>{isTrauma ? orthopedicAssessments[0]?.data.diagnosis || strengthAssessments[0]?.data.diagnosis || plan?.data.diagnosis || "Ainda não informado" : plan?.data.diagnosis || "Plano ainda não cadastrado"}</strong></div><div><small>Última evolução</small><strong>{evolutions[0] ? dateLabel(evolutions[0].data.date) : "Nenhuma evolução"}</strong></div><div><small>Próximos atendimentos</small><strong>{upcoming}</strong></div></div></section>
       <section className="panel record-panel"><div className="record-panel-heading"><h2>Dados do paciente</h2><Link href="/pacientes">Editar cadastro</Link></div><dl className="record-details"><div><dt>Telefone</dt><dd>{patient.phone || "Não informado"}</dd></div><div><dt>E-mail</dt><dd>{patient.email || "Não informado"}</dd></div><div><dt>Convênio</dt><dd>{patient.insurance || "Particular"}</dd></div><div><dt>Nascimento</dt><dd>{patient.birthDate ? dateLabel(patient.birthDate) : "Não informado"}</dd></div>{patient.pregnant && <>{patient.babyName && <div><dt>Bebê</dt><dd>{patient.babyName}</dd></div>}<div><dt>DPP</dt><dd>{patient.dueDate ? dateLabel(patient.dueDate) : "Não informada"}</dd></div></>}{patient.referringDoctor && <div><dt>Médico indicador</dt><dd>{patient.referringDoctor}</dd></div>}</dl>{patient.notes && <p className="record-patient-notes">{patient.notes}</p>}</section>
       <section className="panel record-panel"><div className="record-panel-heading"><h2>Atendimentos</h2><Link href="/agenda">Abrir agenda</Link></div>{appointments.length ? <div className="record-appointment-list">{appointments.slice(0, 8).map(item => <div key={item.id}><strong>{dateLabel(item.date)} · {item.time}</strong><span>{item.status}{item.serviceId ? ` · ${record.services.find(service => service.id === item.serviceId)?.name || "Atendimento"}` : ""}{item.locationId ? ` · ${record.locations.find(location => location.id === item.locationId)?.name || "Local"}` : ""}</span></div>)}</div> : <p className="muted">Nenhum atendimento registrado para este paciente.</p>}</section>
       <section className="panel record-panel"><div className="record-panel-heading"><h2>Histórico do prontuário</h2><span>{entries.length} registro(s)</span></div>{entries.length ? <div className="record-timeline">{entries.slice(0, 12).map(item => <div key={item.id}><span className="record-timeline-dot" /><div><strong>{recordLabel(item)}</strong><small>{timestampLabel(item.createdAt)}</small></div></div>)}</div> : <p className="muted">Comece pela anamnese ou registre a primeira evolução.</p>}</section>
     </div>}
 
     {tab === "pelvis" && <PelvisViewer />}
+
+    {tab === "orthopedic" && isTrauma && <OrthopedicAssessmentForm entries={orthopedicAssessments} onSave={save} busy={busy} archived={archived} />}
+    {tab === "strength" && isTrauma && <StrengthAssessmentForm entries={strengthAssessments} onSave={save} busy={busy} archived={archived} professionalName={record.profile.displayName || record.currentUserName} />}
 
     {tab === "anamnesis" && <section className="panel record-panel record-editor"><div className="record-panel-heading"><div><h2>Anamnese</h2><p>{anamnesis ? `Última versão: ${timestampLabel(anamnesis.createdAt)}` : "Registre a avaliação inicial do paciente."}</p></div></div><form key={anamnesis?.id || "new"} className="record-form" onSubmit={submitAnamnesis}><div className="record-ai-anamnesis"><div><strong>Luma na anamnese</strong><small>A Luma analisa os campos preenchidos e sugere perguntas complementares. Nada é alterado ou salvo automaticamente.</small></div><button type="button" className="secondary record-ai-button" disabled={anamnesisAiBusy || archived} onClick={event => void assistAnamnesis(event.currentTarget.form!)}>{anamnesisAiBusy ? "Luma está analisando..." : "✦ Pedir sugestões à Luma"}</button></div>{anamnesisAiFeedback && <p className="record-ai-feedback" role="status">{anamnesisAiFeedback}</p>}{anamnesisAiResult && <aside className="record-ai-suggestions"><div><strong>Perguntas sugeridas</strong>{anamnesisAiResult.questions.length ? <ol>{anamnesisAiResult.questions.map((question, index) => <li key={`${index}-${question}`}>{question}</li>)}</ol> : <p>Nenhuma pergunta adicional.</p>}</div>{anamnesisAiResult.attentionPoints.length > 0 && <div><strong>Pontos para conferir</strong><ul>{anamnesisAiResult.attentionPoints.map((point, index) => <li key={`${index}-${point}`}>{point}</li>)}</ul></div>}</aside>}<label>Queixa principal <span>*</span><textarea name="chiefComplaint" required maxLength={5000} rows={3} defaultValue={anamnesis?.data.chiefComplaint || ""} /></label><label>História da condição atual<textarea name="currentHistory" maxLength={5000} rows={4} defaultValue={anamnesis?.data.currentHistory || ""} /></label><label>História pregressa<textarea name="pastHistory" maxLength={5000} rows={3} defaultValue={anamnesis?.data.pastHistory || ""} /></label><label>Medicamentos<textarea name="medications" maxLength={5000} rows={2} defaultValue={anamnesis?.data.medications || ""} /></label><label>Exame físico<textarea name="physicalExam" maxLength={5000} rows={4} defaultValue={anamnesis?.data.physicalExam || ""} /></label><label>Partes do corpo envolvidas<textarea name="bodyRegions" maxLength={5000} rows={2} defaultValue={anamnesis?.data.bodyRegions || ""} /></label><label>Objetivos<textarea name="goals" maxLength={5000} rows={3} defaultValue={anamnesis?.data.goals || ""} /></label><label>Plano de tratamento proposto<textarea name="proposedTreatment" maxLength={5000} rows={3} defaultValue={anamnesis?.data.proposedTreatment || ""} /></label><div className="record-form-actions"><small>Salvar cria uma nova versão e preserva as anteriores.</small><button className="primary" disabled={busy || archived}>{busy ? "Salvando..." : "Salvar anamnese"}</button></div></form>{anamneses.length > 1 && <details className="record-versions"><summary>Ver versões anteriores ({anamneses.length - 1})</summary>{anamneses.slice(1).map(entry => <article key={entry.id}><strong>{timestampLabel(entry.createdAt)}</strong><p>Queixa principal: {entry.data.chiefComplaint}</p><p>História atual: {entry.data.currentHistory || "—"}</p><p>História pregressa: {entry.data.pastHistory || "—"}</p><p>Medicamentos: {entry.data.medications || "—"}</p><p>Exame físico: {entry.data.physicalExam || "—"}</p><p>Partes do corpo: {entry.data.bodyRegions || "—"}</p><p>Objetivos: {entry.data.goals || "—"}</p><p>Plano proposto: {entry.data.proposedTreatment || "—"}</p></article>)}</details>}</section>}
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { parseAnamnesis, parseClinicalReport, parseEvolution, parsePlan } from "../../../../../lib/clinical";
+import { parseAnamnesis, parseClinicalReport, parseEvolution, parseOrthopedicAssessment, parsePlan, parseStrengthAssessment } from "../../../../../lib/clinical";
 import { canAccessClinical, getSession, noStore } from "../../../../../lib/platform";
 import { readDb, updateDb, type ClinicalEntry } from "../../../../../lib/store";
 
@@ -27,12 +27,13 @@ export async function POST(request: Request, context: Context) {
   try {
     const body = await request.json();
     const kind = body?.kind;
-    if (!["anamnesis", "evolution", "plan", "report"].includes(kind)) throw new Error("Tipo de registro inválido.");
-    const data = kind === "anamnesis" ? parseAnamnesis(body.data) : kind === "evolution" ? parseEvolution(body.data) : kind === "plan" ? parsePlan(body.data) : parseClinicalReport(body.data);
+    if (!["anamnesis", "evolution", "plan", "report", "orthopedic_assessment", "strength_assessment"].includes(kind)) throw new Error("Tipo de registro inválido.");
+    const data = kind === "anamnesis" ? parseAnamnesis(body.data) : kind === "evolution" ? parseEvolution(body.data) : kind === "plan" ? parsePlan(body.data) : kind === "report" ? parseClinicalReport(body.data) : kind === "orthopedic_assessment" ? parseOrthopedicAssessment(body.data) : parseStrengthAssessment(body.data);
     const entry = await updateDb(session.space.id, db => {
       const patient = db.patients.find(item => item.id === id);
       if (!patient) throw new Error("Paciente não encontrado.");
       if ((patient.status === "Arquivado" || patient.status === "Alta")) throw new Error("Reative o paciente antes de registrar novas informações.");
+      if ((kind === "orthopedic_assessment" || kind === "strength_assessment") && patient.clinicalArea !== "trauma_orthopedics") throw new Error("Este modelo pertence ao prontuário de Traumato e Ortopedia.");
       const base = { id: randomUUID(), patientId: id, createdAt: new Date().toISOString(), authorId: session.user.id };
       const item = { ...base, kind, data } as ClinicalEntry;
       db.clinicalEntries.push(item);
