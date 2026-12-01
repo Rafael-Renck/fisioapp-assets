@@ -79,17 +79,27 @@ function measurements(value: unknown): Record<string, BilateralMeasurement> {
   }
   return result;
 }
+function customFields(value: unknown): Record<string, string> {
+  if (value == null) return {};
+  const input = requireObject(value), result: Record<string, string> = {};
+  if (Object.keys(input).length > 50) throw new Error("Há campos personalizados demais.");
+  for (const [key, raw] of Object.entries(input)) {
+    if (!/^[a-f0-9-]{1,80}$/.test(key) || typeof raw !== "string" || raw.length > 10000) throw new Error("Campo personalizado inválido.");
+    result[key] = raw.trim();
+  }
+  return result;
+}
 
 export function parseOrthopedicAssessment(value: unknown): OrthopedicAssessmentData {
   const input = requireObject(value), date = field(input, "date", "Data", 10), joint = String(input.joint || "");
   if (!validDate(date) || !["Joelho", "Quadril"].includes(joint)) throw new Error("Revise a data e a articulação avaliada.");
   const diagnosis = field(input, "diagnosis", "Diagnóstico");
   if (!diagnosis) throw new Error("Informe o diagnóstico.");
-  return { date, joint: joint as OrthopedicAssessmentData["joint"], diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), ikdcScore: field(input, "ikdcScore", "IKDC", 20), aclRsiScore: field(input, "aclRsiScore", "ACL-RSI", 20), notes: field(input, "notes", "Observações") };
+  return { date, joint: joint as OrthopedicAssessmentData["joint"], diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), ikdcScore: field(input, "ikdcScore", "IKDC", 20), aclRsiScore: field(input, "aclRsiScore", "ACL-RSI", 20), notes: field(input, "notes", "Observações"), customFields: customFields(input.customFields) };
 }
 
 export function parseStrengthAssessment(value: unknown): StrengthAssessmentData {
   const input = requireObject(value), date = field(input, "date", "Data", 10), diagnosis = field(input, "diagnosis", "Diagnóstico");
   if (!validDate(date) || !diagnosis) throw new Error("Informe a data e o diagnóstico.");
-  return { date, diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), dischargePercentage: field(input, "dischargePercentage", "Percentual de alta", 20), responsibleProfessional: field(input, "responsibleProfessional", "Fisioterapeuta responsável", 160), testProfessional: field(input, "testProfessional", "Responsável pelos testes", 160), notes: field(input, "notes", "Observações") };
+  return { date, diagnosis, doctor: field(input, "doctor", "Médico", 160), measurements: measurements(input.measurements), dischargePercentage: field(input, "dischargePercentage", "Percentual de alta", 20), responsibleProfessional: field(input, "responsibleProfessional", "Fisioterapeuta responsável", 160), testProfessional: field(input, "testProfessional", "Responsável pelos testes", 160), notes: field(input, "notes", "Observações"), customFields: customFields(input.customFields) };
 }

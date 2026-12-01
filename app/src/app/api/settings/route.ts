@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { forbidden, noStore, readPlatform, settingsSpace, updatePlatform } from "../../../lib/platform";
-import { errorResponse, minutes, readDb, updateDb, type Location, type Service } from "../../../lib/store";
+import { errorResponse, minutes, readDb, updateDb, type ClinicalFormField, type Location, type Service } from "../../../lib/store";
 export const runtime = "nodejs";
-export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config } = await readDb(id); const space = (await readPlatform()).spaces.find(item => item.id === id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config, clinicalRecordMode: space?.clinicalRecordMode || "pelvic" })); }
+export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig } = await readDb(id); const space = (await readPlatform()).spaces.find(item => item.id === id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig, clinicalRecordMode: space?.clinicalRecordMode || "pelvic" })); }
 export async function PUT(request: Request) {
   const id = await settingsSpace(request); if (!id) return forbidden();
   try {
@@ -11,6 +11,19 @@ export async function PUT(request: Request) {
       const clinicalRecordMode = String(body.clinicalRecordMode || "");
       if (!["pelvic", "trauma_orthopedics", "both"].includes(clinicalRecordMode)) throw new Error("Selecione uma configuração de prontuário válida.");
       const result = await updatePlatform(platform => { const space = platform.spaces.find(item => item.id === id); if (!space) throw new Error("Consultório não encontrado."); space.clinicalRecordMode = clinicalRecordMode as typeof space.clinicalRecordMode; return { clinicalRecordMode: space.clinicalRecordMode }; });
+      return noStore(Response.json(result));
+    }
+    if (body.action === "clinical_form_config") {
+      const model = body.model === "strength" ? "strength" : body.model === "orthopedic" ? "orthopedic" : null;
+      if (!model || !Array.isArray(body.fields) || body.fields.length > 30) throw new Error("Configuração do formulário inválida.");
+      const fields: ClinicalFormField[] = body.fields.map((raw: unknown) => {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Campo inválido.");
+        const item = raw as Record<string, unknown>, id = String(item.id || ""), label = String(item.label || "").trim(), type = String(item.type || "");
+        const options = Array.isArray(item.options) ? item.options.map(value => String(value).trim()).filter(Boolean) : [];
+        if (!/^[a-f0-9-]{1,80}$/.test(id) || !label || label.length > 120 || !["text", "textarea", "number", "date", "select"].includes(type) || options.length > 30 || options.some(value => value.length > 120) || type === "select" && options.length < 2) throw new Error(`Revise o campo “${label || "sem nome"}”.`);
+        return { id, label, type: type as ClinicalFormField["type"], required: item.required === true, options: type === "select" ? options : [] };
+      });
+      const result = await updateDb(id, db => { db.clinicalFormsConfig[model] = fields; return db.clinicalFormsConfig; });
       return noStore(Response.json(result));
     }
     const result = await updateDb(id, db => {

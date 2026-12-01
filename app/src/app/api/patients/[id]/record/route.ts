@@ -17,7 +17,7 @@ export async function GET(request: Request, context: Context) {
   if (!patient) return missing();
   const entries = db.clinicalEntries.filter(item => item.patientId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const appointments = db.sessions.filter(item => item.patientId === id).sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
-  return noStore(Response.json({ patient, entries, appointments, locations: db.locations, services: db.services, profile: db.profile, currentUserName: session.user.name || "", clinicalRecordMode: session.space.clinicalRecordMode || "pelvic" }));
+  return noStore(Response.json({ patient, entries, appointments, locations: db.locations, services: db.services, profile: db.profile, currentUserName: session.user.name || "", clinicalRecordMode: session.space.clinicalRecordMode || "pelvic", clinicalFormsConfig: db.clinicalFormsConfig }));
 }
 
 export async function POST(request: Request, context: Context) {
@@ -34,6 +34,16 @@ export async function POST(request: Request, context: Context) {
       if (!patient) throw new Error("Paciente não encontrado.");
       if ((patient.status === "Arquivado" || patient.status === "Alta")) throw new Error("Reative o paciente antes de registrar novas informações.");
       if ((kind === "orthopedic_assessment" || kind === "strength_assessment") && (session.space?.clinicalRecordMode || "pelvic") === "pelvic") throw new Error("Ative o prontuário de Traumato e Ortopedia nas configurações do consultório.");
+      if (kind === "orthopedic_assessment") {
+        const values = "customFields" in data ? data.customFields || {} : {};
+        const missing = db.clinicalFormsConfig.orthopedic.find(field => field.required && !values[field.id]?.trim());
+        if (missing) throw new Error(`Preencha o campo obrigatório “${missing.label}”.`);
+      }
+      if (kind === "strength_assessment") {
+        const values = "customFields" in data ? data.customFields || {} : {};
+        const missing = db.clinicalFormsConfig.strength.find(field => field.required && !values[field.id]?.trim());
+        if (missing) throw new Error(`Preencha o campo obrigatório “${missing.label}”.`);
+      }
       const base = { id: randomUUID(), patientId: id, createdAt: new Date().toISOString(), authorId: session.user.id };
       const item = { ...base, kind, data } as ClinicalEntry;
       db.clinicalEntries.push(item);

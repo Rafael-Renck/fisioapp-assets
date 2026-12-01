@@ -46,14 +46,16 @@ export type AnamnesisData = { chiefComplaint: string; currentHistory: string; pa
 export type EvolutionData = { date: string; description: string };
 export type TreatmentPlanData = { diagnosis: string; startDate: string; reviewDate: string; status: "Ativo" | "Pausado" | "Concluído"; goals: string[]; interventions: { description: string; frequency: string; dosage: string }[] };
 export type ClinicalReportData = { title: string; date: string; purpose: string; assessment: string; findings: string; conclusion: string; recommendations: string; professionalName: string; professionalRegistration: string };
+export type ClinicalFormField = { id: string; label: string; type: "text" | "textarea" | "number" | "date" | "select"; required: boolean; options: string[] };
+export type ClinicalFormsConfig = { orthopedic: ClinicalFormField[]; strength: ClinicalFormField[] };
 export type BilateralMeasurement = { right: string; left: string };
 export type OrthopedicAssessmentData = {
   date: string; joint: "Joelho" | "Quadril"; diagnosis: string; doctor: string;
-  measurements: Record<string, BilateralMeasurement>; ikdcScore: string; aclRsiScore: string; notes: string;
+  measurements: Record<string, BilateralMeasurement>; ikdcScore: string; aclRsiScore: string; notes: string; customFields?: Record<string, string>;
 };
 export type StrengthAssessmentData = {
   date: string; diagnosis: string; doctor: string; measurements: Record<string, BilateralMeasurement>;
-  dischargePercentage: string; responsibleProfessional: string; testProfessional: string; notes: string;
+  dischargePercentage: string; responsibleProfessional: string; testProfessional: string; notes: string; customFields?: Record<string, string>;
 };
 export type ClinicalEntry =
   | { id: string; patientId: string; kind: "anamnesis"; createdAt: string; authorId: string; data: AnamnesisData }
@@ -73,7 +75,7 @@ export type DoulaContract = { id: string; patientId: string; title: string; amou
 } };
 export type ContractionMonitoring = { id: string; patientId: string; startedAt: string; endedAt: string | null };
 export type Contraction = { id: string; monitoringId: string; startedAt: string; endedAt: string | null; intensity: "Leve" | "Moderada" | "Forte" | null; notes: string };
-export type Database = { patients: Patient[]; sessions: Session[]; blocks: Block[]; config: Config; profile: Profile; publicProfile: PublicProfessionalProfile; appointmentRequests: AppointmentRequest[]; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; clinicalEntries: ClinicalEntry[]; doulaContracts: DoulaContract[]; contractionMonitorings: ContractionMonitoring[]; contractions: Contraction[]; fiscalConfig: FiscalConfig; fiscalDocuments: FiscalDocument[] };
+export type Database = { patients: Patient[]; sessions: Session[]; blocks: Block[]; config: Config; profile: Profile; publicProfile: PublicProfessionalProfile; appointmentRequests: AppointmentRequest[]; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; clinicalFormsConfig: ClinicalFormsConfig; clinicalEntries: ClinicalEntry[]; doulaContracts: DoulaContract[]; contractionMonitorings: ContractionMonitoring[]; contractions: Contraction[]; fiscalConfig: FiscalConfig; fiscalDocuments: FiscalDocument[] };
 
 const dataDir = process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data");
 function fileFor(spaceId: string) {
@@ -81,7 +83,7 @@ function fileFor(spaceId: string) {
   if (!/^[a-f0-9]{32}$/.test(spaceId)) throw new Error("Espaço inválido.");
   return path.join(dataDir, "spaces", `${spaceId}.json`);
 }
-const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [], profilePhoto: "", galleryImages: [], palette: "natural" }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
+const defaults = (): Database => ({ patients: [], sessions: [], blocks: [], config: { days: Array.from({ length: 7 }, (_, day) => ({ active: day >= 2 && day <= 5, start: "07:00", end: "17:00" })), duration: 60, capacity: 5 }, profile: { displayName: "", registration: "", phone: "", email: "" }, publicProfile: { enabled: false, slug: "", headline: "", bio: "", education: "", whatsapp: "", instagram: "", serviceIds: [], locationIds: [], profilePhoto: "", galleryImages: [], palette: "natural" }, appointmentRequests: [], locations: [], services: [], insurances: ["Particular"], insuranceSessionValues: {}, clinicalFormsConfig: { orthopedic: [], strength: [] }, clinicalEntries: [], doulaContracts: [], contractionMonitorings: [], contractions: [], fiscalConfig: { taxpayerType: "individual", legalName: "", taxId: "", municipalRegistration: "", municipality: "", serviceCode: "", taxRegime: "" }, fiscalDocuments: [] });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readDb(spaceId: string): Promise<Database> {
