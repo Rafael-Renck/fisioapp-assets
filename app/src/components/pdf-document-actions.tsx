@@ -11,7 +11,7 @@ export function PdfDocumentActions({ targetId, filename }: Props) {
   async function downloadPdf() {
     const documentElement = document.getElementById(targetId);
     if (!documentElement) {
-      setError("Não foi possível localizar o contrato.");
+      setError("Não foi possível localizar o documento.");
       return;
     }
 
