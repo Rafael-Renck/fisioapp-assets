@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const equipment = ((db as typeof db & { pilatesEquipment?: unknown[] }).pilatesEquipment || []) as unknown[];
   const totalMarked = db.pilatesAttendance.length;
   const summary = { activeStudents: db.pilatesStudents.filter(item => item.active).length, activeClasses: db.pilatesClasses.filter(item => item.active).length, expectedCapacity: db.pilatesClasses.filter(item => item.active).reduce((sum, item) => sum + item.capacity, 0), attendanceRate: totalMarked ? Math.round(db.pilatesAttendance.filter(item => item.status === "presente" || item.status === "reposicao").length / totalMarked * 100) : 0, absences: db.pilatesAttendance.filter(item => item.status === "falta").length, makeups: db.pilatesAttendance.filter(item => item.status === "reposicao").length };
-  return Response.json({ students: db.pilatesStudents, classes: db.pilatesClasses, attendance: db.pilatesAttendance, plans: db.pilatesPlans, equipment, summary }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ students: db.pilatesStudents, classes: db.pilatesClasses, attendance: db.pilatesAttendance, plans: db.pilatesPlans, evolution: (db as typeof db & { pilatesEvolution?: unknown[] }).pilatesEvolution || [], equipment, summary }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const actor = await getSession(request);
     const body = requireObject(await request.json());
     const action = String(body.action || "");
-    if (["student", "class", "attendance", "equipment", "plan", "assignPlan", "recurrence"].includes(action) && !isManager(actor?.user.role || "staff")) return forbidden();
+    if (["student", "class", "attendance", "evolution", "equipment", "plan", "assignPlan", "recurrence"].includes(action) && !isManager(actor?.user.role || "staff")) return forbidden();
     const result = await updateDb(spaceId, db => {
       if (action === "student") {
         const patientId = String(body.patientId || "");
@@ -43,6 +43,11 @@ export async function POST(request: Request) {
         if (existing) { existing.status = status as PilatesAttendance["status"]; existing.notes = String(body.notes || "").trim(); return existing; }
         const item: PilatesAttendance = { id: crypto.randomUUID(), classId, studentId, date, status: status as PilatesAttendance["status"], notes: String(body.notes || "").trim() };
         db.pilatesAttendance.push(item); return item;
+      }
+      if (action === "evolution") {
+        const store = db as typeof db & { pilatesEvolution?: Array<Record<string, string>> }; store.pilatesEvolution ||= [];
+        const item = { id: crypto.randomUUID(), studentId: String(body.studentId || ""), date: String(body.date || ""), level: String(body.level || ""), mobility: String(body.mobility || ""), strength: String(body.strength || ""), pain: String(body.pain || ""), exercises: String(body.exercises || ""), response: String(body.response || ""), nextProgression: String(body.nextProgression || ""), notes: String(body.notes || ""), createdAt: new Date().toISOString() };
+        if (!store.pilatesStudents?.some(student => student.id === item.studentId) || !validDate(item.date)) throw new Error("Informe aluno e data válidos."); store.pilatesEvolution.push(item); return item;
       }
       if (action === "plan") {
         const name = String(body.name || "").trim(), sessionsPerWeek = Number(body.sessionsPerWeek), monthlyAmount = String(body.monthlyAmount || "").replace(",", ".");

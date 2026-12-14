@@ -19,6 +19,7 @@ const navigation: { label: string; icon: IconName; href?: string; ownerOnly?: bo
   { label: "Pilates", icon: "heart", href: "/pilates" },
   { label: "Gestão Pilates", icon: "patients", href: "/pilates/gestao" },
   { label: "Presença Pilates", icon: "calendar", href: "/pilates/presenca" },
+  { label: "Evolução Pilates", icon: "notes", href: "/pilates/evolucao" },
   { label: "Doulagem", icon: "heart", href: "/doulagem" },
   { label: "Marketing", icon: "sparkles", href: "/marketing" },
   { label: "Solicitações", icon: "message", href: "/solicitacoes" },

@@ -48,7 +48,7 @@ export default function FinanceiroPage() {
 
   return <main className="finance-modern">
     <header className="finance-modern-head">
-      <div><p className="eyebrow">GESTÃO FINANCEIRA</p><h1>Dashboard Financeiro</h1><p>Tenha clareza sobre o dinheiro da clínica.</p></div>
+      <div><p className="eyebrow">STUDIO DE PILATES · GESTÃO FINANCEIRA</p><h1>Financeiro do Studio</h1><p>Acompanhe mensalidades, despesas e o caixa do Pilates em um só lugar.</p></div>
       <div className="finance-period"><span>PERÍODO ATUAL</span><button type="button">Este mês ▾</button></div>
     </header>
 
