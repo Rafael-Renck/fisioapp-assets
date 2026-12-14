@@ -1,21 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { canUseSpace, noStore, readPlatform, validEmail } from "../../../../lib/platform";
-import { errorResponse, readDb, requireObject, updateDb } from "../../../../lib/store";
+import { noStore, validEmail } from "../../../../lib/platform";
+import { errorResponse, requireObject, updateDb } from "../../../../lib/store";
+
+import { findProfessional as find, publicProfessional } from "../../../../lib/public-professional";
+import { publicSlots, publicSlotAvailable } from "../../../../lib/professional-availability";
 
 export const runtime = "nodejs";
 const attempts = new Map<string, number[]>();
 const clean = (value: unknown, limit: number) => String(value || "").trim().slice(0, limit);
-async function find(slug: string) {
-  if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
-  const platform = await readPlatform();
-  for (const space of platform.spaces) { if (!canUseSpace(space)) continue; const db = await readDb(space.id); if (db.publicProfile.enabled && db.publicProfile.slug === slug) return { space, db }; }
-  return null;
-}
-export async function GET(_request: Request, context: { params: Promise<{ slug: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params, found = await find(slug);
   if (!found) return noStore(Response.json({ error: "Página não encontrada." }, { status: 404 }));
-  const { db } = found;
-  return noStore(Response.json({ profile: db.publicProfile, professional: db.profile, services: db.services.filter(item => item.active && db.publicProfile.serviceIds.includes(item.id)).map(({ id, name, duration }) => ({ id, name, duration })), locations: db.locations.filter(item => item.active && db.publicProfile.locationIds.includes(item.id)).map(({ id, name, address }) => ({ id, name, address })) }));
+  const data = publicProfessional(found, slug), query = new URL(request.url).searchParams;
+  if (query.has("slots")) return noStore(Response.json({ slots: publicSlots(found.db, clean(query.get("serviceId"), 80)) }));
+  const { media, services, locations, name, registration, ...profile } = data;
+  return noStore(Response.json({
+    profile: { ...profile, slug, enabled: true, profilePhoto: media.cover?.url || "", galleryImages: media.gallery.map(image => image.url) },
+    professional: { displayName: name, registration },
+    services, locations,
+  }));
 }
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
   try {
@@ -30,7 +33,16 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     if (email && !validEmail(email)) throw new Error("Informe um e-mail válido.");
     if (serviceId && !found.db.services.some(item => item.id === serviceId && item.active && found.db.publicProfile.serviceIds.includes(item.id))) throw new Error("Serviço inválido.");
     if (locationId && !found.db.locations.some(item => item.id === locationId && item.active && found.db.publicProfile.locationIds.includes(item.id))) throw new Error("Local inválido.");
-    await updateDb(found.space.id, db => { db.appointmentRequests.push({ id: randomUUID(), name, phone, email, serviceId, locationId, preferredPeriod, message, status: "new", createdAt: new Date().toISOString() }); });
+    const slot = body.requestedSlot == null ? undefined : requireObject(body.requestedSlot);
+    const requestedSlot = slot && { date: clean(slot.date, 10), time: clean(slot.time, 5) };
+    await updateDb(found.space.id, db => {
+      if (!db.publicProfile.enabled || db.publicProfile.slug !== slug) throw new Error("Página não encontrada.");
+      if (serviceId && !db.services.some(item => item.id === serviceId && item.active && db.publicProfile.serviceIds.includes(item.id))) throw new Error("Serviço inválido.");
+      if (locationId && !db.locations.some(item => item.id === locationId && item.active && db.publicProfile.locationIds.includes(item.id))) throw new Error("Local inválido.");
+      if (requestedSlot && !publicSlotAvailable(db, requestedSlot, serviceId)) throw new Error("Esse horário não está mais disponível para solicitar. Escolha outro horário.");
+      const preference = requestedSlot ? `${requestedSlot.date.split("-").reverse().join("/")} às ${requestedSlot.time}` : preferredPeriod;
+      db.appointmentRequests.push({ id: randomUUID(), name, phone, email, serviceId, locationId, preferredPeriod: preference, requestedSlot, message, status: "new", createdAt: new Date().toISOString() });
+    });
     return noStore(Response.json({ ok: true }, { status: 201 }));
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return noStore(errorResponse(error)); }
 }

@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { ProfessionalMedia } from "./professional-media";
 import { ensureDailyBackup, readDocument, writeDocument } from "./persistence";
 
 export type Patient = {
@@ -45,9 +46,10 @@ export type MarketingProfile = { specialties: string; audience: string; tone: st
 export type PublicProfessionalProfile = {
   enabled: boolean; slug: string; headline: string; bio: string; education: string; whatsapp: string; instagram: string;
   serviceIds: string[]; locationIds: string[]; profilePhoto: string; galleryImages: string[];
+  media?: ProfessionalMedia; specialty?: string; city?: string; offersHomeCare?: boolean;
   palette: "natural" | "terracotta" | "lavender" | "ocean"; allowIndexing: boolean;
 };
-export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
+export type AppointmentRequest = { id: string; name: string; phone: string; email: string; serviceId: string; locationId: string; preferredPeriod: string; requestedSlot?: { date: string; time: string }; message: string; status: "new" | "contacted" | "scheduled" | "archived"; createdAt: string };
 export type Profile = { displayName: string; registration: string; phone: string; email: string; cbo?: string; pixKey?: string; signatureImage?: string; documentLogo?: string; documentAccent?: string; doulaDefaults?: DoulaProfessionalDefaults; doulaFinancialDefaults?: DoulaFinancialDefaults; marketingProfile?: MarketingProfile };
 export type FiscalConfig = { taxpayerType: "individual" | "company"; legalName: string; taxId: string; municipalRegistration: string; municipality: string; serviceCode: string; taxRegime: string };
 export type FiscalDocument = { id: string; kind: "internal_receipt" | "receita_saude" | "nfse"; status: "draft" | "issued" | "canceled"; testMode: true; patientId: string; patientName: string; patientTaxId: string; sourceType: "session" | "doula_deposit" | "doula_installment" | "manual"; sourceId: string; description: string; amountCents: number; issueDate: string; externalNumber: string; createdAt: string };
@@ -156,12 +158,16 @@ export function checkSession(db: Database, session: Session, excludeId?: string)
   if (session.locationId && !db.locations.some(location => location.id === session.locationId && location.active)) return "Local de atendimento inválido.";
   if (session.serviceId && !db.services.some(service => service.id === session.serviceId && service.active)) return "Tipo de atendimento inválido.";
   if (!validDate(session.date) || minutes(session.time) < 0) return "Data ou horário inválido.";
+  return agendaConflict(db, session, excludeId);
+}
+
+export function agendaConflict(db: Pick<Database, "config" | "blocks" | "sessions">, session: Pick<Session, "date" | "time" | "duration"> & { patientId?: string }, excludeId?: string): string | null {
   const start = minutes(session.time), end = start + session.duration;
   const day = db.config.days[dayOf(session.date)];
   if (!day?.active || start < minutes(day.start) || end > minutes(day.end)) return "Horário fora do expediente.";
   if (db.blocks.some(b => b.date === session.date && start < minutes(b.end) && end > minutes(b.start))) return "Horário bloqueado.";
   const overlapping = db.sessions.filter(s => s.id !== excludeId && active(s) && s.date === session.date && start < minutes(s.time) + s.duration && end > minutes(s.time));
-  if (overlapping.some(s => s.patientId === session.patientId)) return "Paciente já possui atendimento nesse período.";
+  if (session.patientId && overlapping.some(s => s.patientId === session.patientId)) return "Paciente já possui atendimento nesse período.";
   if (overlapping.length >= db.config.capacity) return "Capacidade do horário esgotada.";
   return null;
 }
