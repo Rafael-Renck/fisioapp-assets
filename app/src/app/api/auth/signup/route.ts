@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { hashPassword, noStore, normalizeEmail, readPlatform, updatePlatform, validEmail, createSession, type ModuleLicense, type Space, type User } from "../../../../lib/platform";
-import { defaultModulesForOperation } from "../../../../lib/modules";
+import { hashPassword, noStore, normalizeEmail, updatePlatform, validEmail, createSession, type Space, type User } from "../../../../lib/platform";
+import { ALL_CLINIC_MODULES } from "../../../../lib/modules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,11 +39,8 @@ export async function POST(request: Request) {
       if (platform.users.some(user => user.email === email)) throw new Error("Este e-mail já está cadastrado. Tente entrar no sistema.");
       const now = new Date();
       const spaceId = randomBytes(16).toString("hex");
-      const operationType = "consultorio" as const;
-      const modules = defaultModulesForOperation(operationType);
-      const space: Space = { id: spaceId, name: name, operationType, clinicType: area, specialties: [area], plan: "FisioApp Saúde — R$ 60/mês", status: "active", createdAt: now.toISOString(), accessMode: "demo", modules, demoStartedAt: now.toISOString(), demoEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(), subscriptionStatus: "none" };
-      const pilatesLicense: ModuleLicense | null = modules.includes("pilates") ? { module: "pilates", status: "active", startsAt: now.toISOString(), endsAt: space.demoEndsAt, plan: "Teste", updatedAt: now.toISOString() } : null;
-      if (pilatesLicense) space.moduleLicenses = [pilatesLicense];
+      const modules = [...ALL_CLINIC_MODULES];
+      const space: Space = { id: spaceId, name: name, plan: "FisioApp Saúde — R$ 60/mês", status: "active", createdAt: now.toISOString(), accessMode: "demo", modules, demoStartedAt: now.toISOString(), demoEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(), subscriptionStatus: "none" };
       const user: User = { id: randomBytes(16).toString("hex"), email, name, ...credentials, role: "physio", spaceId, active: true, whatsappPhone: whatsapp, createdAt: now.toISOString(), mustChangePassword: false };
       platform.spaces.push(space); platform.users.push(user);
       return { space, user, createdAt: now.toISOString(), demoEndsAt: space.demoEndsAt!, source, area, whatsapp, utm };
