@@ -3,6 +3,7 @@ import { hashPassword, noStore, normalizeEmail, readPlatform, updatePlatform, va
 import { defaultModulesForOperation } from "../../../../lib/modules";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 function cors(request: Request, response: Response) {
   const origin = request.headers.get("origin");
