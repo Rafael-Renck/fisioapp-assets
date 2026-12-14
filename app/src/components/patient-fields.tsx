@@ -14,6 +14,8 @@ export function patientFromForm(data: FormData): Omit<Patient, "id" | "createdAt
     careType: value("careType") || "Default", source: value("source"),
     clinicalArea: value("clinicalArea") === "trauma_orthopedics" ? "trauma_orthopedics" : "pelvic",
     referringDoctor: value("referringDoctor"),
+    homeAddress: value("homeAddress"), homeAddressReference: value("homeAddressReference"), homeAccessNotes: value("homeAccessNotes"),
+    caregiverName: value("caregiverName"), caregiverPhone: value("caregiverPhone"),
   };
 }
 
@@ -29,6 +31,7 @@ export function PatientFields({ prefix, patient }: { prefix: string; patient?: P
   const [careType, setCareType] = useState(patient?.careType && patient.careType !== "Default" ? patient.careType : "");
   const [clinicalArea, setClinicalArea] = useState<"pelvic" | "trauma_orthopedics">(patient?.clinicalArea || "pelvic");
   const [recordMode, setRecordMode] = useState<"pelvic" | "trauma_orthopedics" | "both">("pelvic");
+  const [homeCareEnabled, setHomeCareEnabled] = useState(false);
   const initialSource = patient?.source || "";
   const [sourceChoice, setSourceChoice] = useState(sourceOptions.includes(initialSource) ? initialSource : initialSource ? "Outro" : "");
   const [customSource, setCustomSource] = useState(sourceOptions.includes(initialSource) ? "" : initialSource);
@@ -48,6 +51,7 @@ export function PatientFields({ prefix, patient }: { prefix: string; patient?: P
       const mode = ["pelvic", "trauma_orthopedics", "both"].includes(user?.clinicalRecordMode) ? user.clinicalRecordMode as "pelvic" | "trauma_orthopedics" | "both" : "pelvic";
       setRecordMode(mode);
       if (mode !== "both") setClinicalArea(mode);
+      setHomeCareEnabled(Array.isArray(user?.spaceModules) && user.spaceModules.includes("home_care"));
     }).catch(() => undefined);
   }, []);
   async function addInsurance() {
@@ -75,6 +79,7 @@ export function PatientFields({ prefix, patient }: { prefix: string; patient?: P
       <label htmlFor={`${prefix}-doctor`}>Médico indicador<input id={`${prefix}-doctor`} name="referringDoctor" list={`${prefix}-doctor-options`} maxLength={120} defaultValue={patient?.referringDoctor || ""} placeholder="Digite ou selecione um médico" /><datalist id={`${prefix}-doctor-options`}>{doctorOptions.map(name => <option key={name} value={name} />)}</datalist></label>
     </div>
     {clinicalArea === "pelvic" && <div className="patient-pregnancy"><label htmlFor={`${prefix}-pregnant`}><input id={`${prefix}-pregnant`} name="pregnant" type="checkbox" checked={pregnant} onChange={event => setPregnant(event.target.checked)} /> Gestante</label>{pregnant && <><label htmlFor={`${prefix}-baby-name`}>Nome do bebê<input id={`${prefix}-baby-name`} name="babyName" maxLength={120} placeholder="Nome do bebê" defaultValue={patient?.babyName || ""} /></label><label htmlFor={`${prefix}-due`}>Data provável do parto<input id={`${prefix}-due`} name="dueDate" type="date" defaultValue={patient?.dueDate || ""} /></label></>}</div>}
+    {homeCareEnabled && <fieldset className="patient-home-fields"><legend>Atendimento domiciliar</legend><p>Todos os campos são opcionais e ficam visíveis somente para profissionais autorizados.</p><div className="patient-fields-grid"><label htmlFor={`${prefix}-home-address`}>Endereço completo<input id={`${prefix}-home-address`} name="homeAddress" maxLength={300} autoComplete="street-address" placeholder="Rua, número, bairro, cidade e CEP" defaultValue={patient?.homeAddress || ""} /></label><label htmlFor={`${prefix}-home-reference`}>Ponto de referência<input id={`${prefix}-home-reference`} name="homeAddressReference" maxLength={200} placeholder="Ex.: portaria ao lado da farmácia" defaultValue={patient?.homeAddressReference || ""} /></label><label htmlFor={`${prefix}-caregiver-name`}>Cuidador ou responsável<input id={`${prefix}-caregiver-name`} name="caregiverName" maxLength={120} defaultValue={patient?.caregiverName || ""} /></label><label htmlFor={`${prefix}-caregiver-phone`}>Telefone do responsável<input id={`${prefix}-caregiver-phone`} name="caregiverPhone" type="tel" maxLength={30} autoComplete="tel" defaultValue={patient?.caregiverPhone || ""} /></label></div><label htmlFor={`${prefix}-home-access`}>Informações de acesso<textarea id={`${prefix}-home-access`} name="homeAccessNotes" maxLength={1000} rows={2} placeholder="Portaria, apartamento, escadas ou outra orientação importante" defaultValue={patient?.homeAccessNotes || ""} /></label></fieldset>}
     <label htmlFor={`${prefix}-notes`}>Observações do paciente<textarea id={`${prefix}-notes`} name="patientNotes" maxLength={2000} rows={3} defaultValue={patient?.notes || ""} /></label>
   </div>;
 }

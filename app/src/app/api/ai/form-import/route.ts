@@ -11,15 +11,15 @@ export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return noStore(Response.json({ error: "A Luma ainda não foi configurada." }, { status: 503 }));
   try {
-    const body = await request.json() as { file?: unknown; mimeType?: unknown; fileName?: unknown };
-    const file = typeof body.file === "string" ? body.file : "", mimeType = typeof body.mimeType === "string" ? body.mimeType : "", fileName = typeof body.fileName === "string" ? body.fileName.slice(0, 180) : "modelo";
+    const body = await request.json() as { file?: unknown; mimeType?: unknown; fileName?: unknown; specialty?: unknown };
+    const file = typeof body.file === "string" ? body.file : "", mimeType = typeof body.mimeType === "string" ? body.mimeType : "", fileName = typeof body.fileName === "string" ? body.fileName.slice(0, 180) : "modelo", specialty = typeof body.specialty === "string" ? body.specialty.slice(0, 80) : "Fisioterapia";
     if (!file || file.length > 10_500_000 || !["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(mimeType) || !/^[A-Za-z0-9+/=]+$/.test(file)) throw new Error("Envie um PDF ou imagem de até 7 MB.");
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, cache: "no-store", signal: AbortSignal.timeout(50_000),
       body: JSON.stringify({
         system_instruction: { parts: [{ text: "Você é a Luma e converte modelos de avaliação fisioterapêutica em campos digitais. Extraia somente campos que o profissional deve preencher. Ignore nomes e respostas já preenchidas de pacientes, cabeçalhos, rodapés, assinaturas e dados pessoais. Preserve a ordem do documento. Use texto longo para perguntas abertas, número para medidas exclusivamente numéricas, data para datas e lista somente quando opções explícitas existirem. O resultado será um rascunho obrigatoriamente revisado pelo profissional." }] },
-        contents: [{ role: "user", parts: [{ text: `Analise o arquivo “${fileName}” e proponha até 30 campos reutilizáveis para um formulário clínico.` }, { inline_data: { mime_type: mimeType, data: file } }] }],
+        contents: [{ role: "user", parts: [{ text: `Analise o arquivo “${fileName}” para a especialidade “${specialty}” e proponha até 30 campos reutilizáveis para um prontuário clínico dessa especialidade.` }, { inline_data: { mime_type: mimeType, data: file } }] }],
         generationConfig: { temperature: .1, maxOutputTokens: 3000, responseMimeType: "application/json", responseJsonSchema: { type: "object", properties: { title: { type: "string" }, fields: { type: "array", maxItems: 30, items: { type: "object", properties: { label: { type: "string" }, type: { type: "string", enum: ["text", "textarea", "number", "date", "select"] }, required: { type: "boolean" }, options: { type: "array", items: { type: "string" }, maxItems: 30 } }, required: ["label", "type", "required", "options"], additionalProperties: false } }, warnings: { type: "array", items: { type: "string" }, maxItems: 8 } }, required: ["title", "fields", "warnings"], additionalProperties: false } },
       }),
     });

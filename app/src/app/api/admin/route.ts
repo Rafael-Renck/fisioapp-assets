@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { getSession, hashPassword, noStore, normalizeEmail, readPlatform, spaceAccess, updatePlatform, validEmail, validPassword, type Space, type User } from "../../../lib/platform";
+import { getSession, hashPassword, noStore, normalizeEmail, readPlatform, spaceAccess, updatePlatform, validEmail, validPassword, type ModuleLicense, type Space, type User } from "../../../lib/platform";
 import { normalizeClinicModules } from "../../../lib/modules";
 export const runtime = "nodejs";
 async function owner(request: Request) { return (await getSession(request))?.user.role === "owner"; }
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const platform = await readPlatform();
   const legacyFile = path.join(process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data"), "fisioapp.json");
   const legacyAvailable = !platform.spaces.some(space => space.id === "legacy") && await access(legacyFile).then(() => true, () => false);
-  return noStore(Response.json({ settings: platform.settings, spaces: platform.spaces.filter(space => platform.users.some(user => user.role === "physio" && user.spaceId === space.id)).map(space => ({ ...space, access: spaceAccess(space), email: platform.users.find(user => user.role === "physio" && user.spaceId === space.id)?.email || "" })), legacyAvailable }));
+  return noStore(Response.json({ settings: platform.settings, spaces: platform.spaces.filter(space => space.operationType !== "clinica" && platform.users.some(user => user.role === "physio" && user.spaceId === space.id)).map(space => ({ ...space, operationType: "consultorio" as const, access: spaceAccess(space), email: platform.users.find(user => user.role === "physio" && user.spaceId === space.id)?.email || "" })), legacyAvailable }));
 }
 export async function POST(request: Request) {
   if (!await owner(request)) return denied();
@@ -19,8 +19,11 @@ export async function POST(request: Request) {
     const body = await request.json();
     const name = String(body.name || "").trim(), email = normalizeEmail(body.email), password = body.password;
     const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+    const operationType = "consultorio" as const;
     const clinicalRecordMode = ["pelvic", "trauma_orthopedics", "both"].includes(body.clinicalRecordMode) ? body.clinicalRecordMode as Space["clinicalRecordMode"] : "pelvic";
-    const modules = normalizeClinicModules(body.modules);
+    const modules = normalizeClinicModules(body.modules, operationType);
+    const clinicType = String(body.clinicType || "Clínica de saúde").trim().slice(0, 80);
+    const specialties = Array.isArray(body.specialties) ? body.specialties.map((value: unknown) => String(value).trim()).filter(Boolean).slice(0, 20) : [];
     const demoDays = Number(body.demoDays);
     if (!name || name.length > 120 || !validEmail(email) || !validPassword(password)) throw new Error("Informe nome, e-mail válido e senha temporária de pelo menos 12 caracteres.");
     if (!modules.length) throw new Error("Selecione pelo menos um módulo para o consultório.");
@@ -34,7 +37,8 @@ export async function POST(request: Request) {
       if (platform.users.some(user => user.email === email)) throw new Error("Este e-mail já está cadastrado.");
       if (body.useLegacyData && platform.spaces.some(item => item.id === "legacy")) throw new Error("Os dados antigos já foram atribuídos.");
       const createdAt = new Date();
-      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode, modules, clinicalRecordMode };
+      const item: Space = { id: body.useLegacyData ? "legacy" : randomBytes(16).toString("hex"), name, operationType, clinicType, specialties, plan: platform.settings.defaultPlan, status: "active", createdAt: createdAt.toISOString(), accessMode, modules, clinicalRecordMode };
+      if (modules.includes("pilates")) { const license: ModuleLicense = { module: "pilates", status: "active", startsAt: createdAt.toISOString(), plan: platform.settings.defaultPlan, updatedAt: createdAt.toISOString() }; item.moduleLicenses = [license]; }
       if (accessMode === "demo") {
         item.demoStartedAt = createdAt.toISOString();
         item.demoEndsAt = new Date(createdAt.getTime() + demoDays * 86_400_000).toISOString();
@@ -75,17 +79,29 @@ export async function PATCH(request: Request) {
         const email = normalizeEmail(body.email);
         const plan = String(body.plan || "").trim();
         const accessMode = body.accessMode === "demo" ? "demo" : "subscription";
+        const operationType = body.operationType === "consultorio" ? "consultorio" : body.operationType === "clinica" ? "clinica" : space.operationType || "clinica";
         const clinicalRecordMode = ["pelvic", "trauma_orthopedics", "both"].includes(body.clinicalRecordMode) ? body.clinicalRecordMode as Space["clinicalRecordMode"] : "pelvic";
-        const modules = normalizeClinicModules(body.modules);
+        const modules = normalizeClinicModules(body.modules, operationType);
+        const clinicType = String(body.clinicType || "Clínica de saúde").trim().slice(0, 80);
+        const specialties = Array.isArray(body.specialties) ? body.specialties.map((value: unknown) => String(value).trim()).filter(Boolean).slice(0, 20) : [];
         const demoDays = Number(body.demoDays);
         if (!name || name.length > 120 || !validEmail(email) || !plan || plan.length > 80) throw new Error("Dados do consultório inválidos.");
         if (!modules.length) throw new Error("Selecione pelo menos um módulo para o consultório.");
         if (platform.users.some(item => item.id !== user.id && item.email === email)) throw new Error("Este e-mail já está cadastrado.");
         if (accessMode === "demo" && (!Number.isInteger(demoDays) || demoDays < 1 || demoDays > 365)) throw new Error("A demonstração deve durar entre 1 e 365 dias.");
         space.name = name;
+        space.operationType = operationType;
+        space.clinicType = clinicType;
+        space.specialties = specialties;
         space.plan = plan;
         space.accessMode = accessMode;
         space.modules = modules;
+        const now = new Date().toISOString();
+        if (modules.includes("pilates")) {
+          const existing = space.moduleLicenses?.find(item => item.module === "pilates");
+          const license: ModuleLicense = existing ? { ...existing, status: "active", updatedAt: now } : { module: "pilates", status: "active", startsAt: now, plan, updatedAt: now };
+          space.moduleLicenses = [...(space.moduleLicenses || []).filter(item => item.module !== "pilates"), license];
+        } else if (space.moduleLicenses) space.moduleLicenses = space.moduleLicenses.filter(item => item.module !== "pilates");
         space.clinicalRecordMode = clinicalRecordMode;
         user.email = email;
         if (newCredentials) Object.assign(user, newCredentials, { mustChangePassword: true });

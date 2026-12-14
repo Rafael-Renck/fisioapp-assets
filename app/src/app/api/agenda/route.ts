@@ -1,5 +1,6 @@
 import { active, addDays, checkSession, dayOf, errorResponse, isInsuranceSession, minutes, readDb, requireObject, statuses, updateDb, validDate, type Block, type Config, type Session, type Status } from "../../../lib/store";
 import { forbidden, getSession, isManager, physioSpace } from "../../../lib/platform";
+import { normalizeClinicModules } from "../../../lib/modules";
 
 export const runtime = "nodejs";
 export async function GET(request: Request) { const spaceId = await physioSpace(request); if (!spaceId) return forbidden(); const { sessions, blocks, config, locations, services, insurances } = await readDb(spaceId); return Response.json({ sessions, blocks, config, locations, services, insurances }, { headers: { "Cache-Control": "no-store" } }); }
@@ -9,14 +10,22 @@ export async function POST(request: Request) {
     const body = requireObject(await request.json());
     if (body.action === "config" && !isManager((await getSession(request))!.user.role)) return forbidden();
     const actor = await getSession(request);
+    const homeCareEnabled = !!actor?.space && normalizeClinicModules(actor.space.modules).includes("home_care");
     const result = await updateDb(spaceId, db => {
       switch (body.action) {
         case "book": {
           const patientId = String(body.patientId || ""), date = String(body.date || ""), time = String(body.time || ""), notes = String(body.notes || "").trim();
-          const locationId = String(body.locationId || ""), serviceId = String(body.serviceId || ""), insurance = String(body.insurance || "").trim(), authorizationCode = String(body.authorizationCode || "").trim();
+          const modality = (["clinic", "home", "online"].includes(String(body.modality)) ? String(body.modality) : "clinic") as NonNullable<Session["modality"]>;
+          const locationId = modality === "clinic" ? String(body.locationId || "") : "", serviceId = String(body.serviceId || ""), insurance = String(body.insurance || "").trim(), authorizationCode = String(body.authorizationCode || "").trim();
+          const visitAddress = modality === "home" ? String(body.visitAddress || "").trim() : "";
+          const travelFee = String(body.travelFee || "").trim();
+          if (modality !== "clinic" && !homeCareEnabled) throw new Error("O módulo de atendimento domiciliar não está habilitado.");
+          if (visitAddress.length > 300 || (modality === "home" && !visitAddress)) throw new Error("Informe um endereço válido para a visita.");
+          if (travelFee && !/^\d{1,7}(?:[.,]\d{1,2})?$/.test(travelFee)) throw new Error("Informe a taxa de deslocamento em reais, por exemplo 20,00.");
+          const travelFeeCents = travelFee ? Math.round(Number(travelFee.replace(",", ".")) * 100) : 0;
           if (notes.length > 2000) throw new Error("Observações muito longas.");
           if (authorizationCode.length > 80) throw new Error("Número da guia ou senha de autorização muito longo.");
-          if (db.locations.some(location => location.active) && !locationId) throw new Error("Selecione um local de atendimento.");
+          if (modality === "clinic" && db.locations.some(location => location.active) && !locationId) throw new Error("Selecione um local de atendimento.");
           if (db.services.some(service => service.active) && !serviceId) throw new Error("Selecione um tipo de atendimento.");
           if (db.insurances.length && !insurance) throw new Error("Selecione um convênio.");
           if (insurance && !db.insurances.includes(insurance)) throw new Error("Convênio não está cadastrado nas configurações.");
@@ -34,7 +43,7 @@ export async function POST(request: Request) {
           for (let offset = 0; proposed.length < count && offset < 7 * 260; offset++) {
             const currentDate = addDays(date, offset);
             if (count > 1 && !days.includes(dayOf(currentDate))) continue;
-            const session: Session = { id: crypto.randomUUID(), patientId, date: currentDate, time, duration: service?.duration || db.config.duration, notes, status: "Agendado", recurrenceId, locationId, serviceId, insurance, authorizationCode };
+            const session: Session = { id: crypto.randomUUID(), patientId, date: currentDate, time, duration: service?.duration || db.config.duration, notes, status: "Agendado", recurrenceId, locationId, serviceId, insurance, authorizationCode, modality, visitAddress, travelFeeCents };
             const conflict = checkSession({ ...db, sessions: [...db.sessions, ...proposed] }, session);
             if (conflict) throw new Error(`${currentDate}: ${conflict} Nenhuma sessão foi criada.`);
             proposed.push(session);
@@ -61,6 +70,24 @@ export async function POST(request: Request) {
           if (authorizationCode.length > 80) throw new Error("Número da guia ou senha de autorização muito longo.");
           if (session.authorizationCode !== authorizationCode) delete session.paymentReview;
           session.authorizationCode = authorizationCode;
+          return session;
+        }
+        case "visitDetails": {
+          const session = db.sessions.find(s => s.id === body.id);
+          if (!session) throw new Error("Sessão não encontrada.");
+          if (db.patients.find(patient => patient.id === session.patientId)?.status === "Alta") throw new Error("Atendimentos de pacientes com alta são somente para consulta.");
+          const modality = (["clinic", "home", "online"].includes(String(body.modality)) ? String(body.modality) : "clinic") as NonNullable<Session["modality"]>;
+          if (modality !== "clinic" && !homeCareEnabled) throw new Error("O módulo de atendimento domiciliar não está habilitado.");
+          const locationId = modality === "clinic" ? String(body.locationId || "") : "";
+          const visitAddress = modality === "home" ? String(body.visitAddress || "").trim() : "";
+          const travelFee = String(body.travelFee || "").trim();
+          if (modality === "clinic" && db.locations.some(location => location.active) && !db.locations.some(location => location.id === locationId && location.active)) throw new Error("Selecione um local de atendimento.");
+          if (visitAddress.length > 300 || modality === "home" && !visitAddress) throw new Error("Informe um endereço válido para a visita.");
+          if (travelFee && !/^\d{1,7}(?:[.,]\d{1,2})?$/.test(travelFee)) throw new Error("Informe a taxa de deslocamento em reais, por exemplo 20,00.");
+          session.modality = modality;
+          session.locationId = locationId;
+          session.visitAddress = visitAddress;
+          session.travelFeeCents = modality === "home" && travelFee ? Math.round(Number(travelFee.replace(",", ".")) * 100) : 0;
           return session;
         }
         case "paymentReview": {

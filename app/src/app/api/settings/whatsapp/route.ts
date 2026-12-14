@@ -6,7 +6,9 @@ const digits = (value: unknown) => String(value || "").replace(/\D/g, "");
 export async function GET(request: Request) {
   const session = await getSession(request);
   if (!session?.space || session.user.mustChangePassword || !isManager(session.user.role)) return noStore(Response.json({ error: "Acesso não autorizado." }, { status: 403 }));
-  return noStore(Response.json({ phone: session.user.whatsappPhone || "", configured: !!(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET) }));
+  const coexyConfigured = !!process.env.COEXY_API_KEY && !!(process.env.COEXY_MCP_URL || process.env.COEXY_API_BASE_URL);
+  const metaConfigured = !!(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET);
+  return noStore(Response.json({ phone: session.user.whatsappPhone || "", configured: coexyConfigured || metaConfigured, provider: coexyConfigured ? "coexy" : metaConfigured ? "meta" : null }));
 }
 
 export async function PUT(request: Request) {

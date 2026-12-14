@@ -14,7 +14,7 @@ export async function proxy(request: NextRequest) {
     return path === "/minhas-contracoes" ? NextResponse.next() : NextResponse.redirect(new URL("/minhas-contracoes", request.url));
   }
   const requestedModule = moduleForPath(path);
-  if (requestedModule && session.space && !normalizeClinicModules(session.space.modules).includes(requestedModule)) return NextResponse.redirect(new URL("/", request.url));
+  if (requestedModule && session.space && !normalizeClinicModules(session.space.modules, session.space.operationType || "clinica").includes(requestedModule)) return NextResponse.redirect(new URL("/", request.url));
   if (path === "/configuracoes/usuarios" && (!isManager(session.user.role) || session.user.mustChangePassword)) return NextResponse.redirect(new URL("/configuracoes", request.url));
   if (path.startsWith("/solicitacoes") && (!isManager(session.user.role) || session.user.mustChangePassword)) return NextResponse.redirect(new URL("/agenda", request.url));
   if (!canAccessClinical(session.user.role) && (path.startsWith("/doulagem") || path.startsWith("/prontuarios") || path.startsWith("/pacientes/") || path === "/relatorios")) return NextResponse.redirect(new URL("/agenda", request.url));
@@ -25,4 +25,4 @@ export async function proxy(request: NextRequest) {
   if (session.user.mustChangePassword && path !== "/configuracoes") return NextResponse.redirect(new URL("/configuracoes", request.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/", "/agenda/:path*", "/doulagem/:path*", "/doulagem", "/marketing/:path*", "/fiscal/:path*", "/minhas-contracoes", "/convite/:path*", "/cadastro-paciente/:path*", "/assinatura/:path*", "/suporte", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };
+export const config = { matcher: ["/", "/agenda/:path*", "/domiciliar/:path*", "/doulagem/:path*", "/doulagem", "/marketing/:path*", "/financeiro/:path*", "/faturamento/:path*", "/fiscal/:path*", "/minhas-contracoes", "/convite/:path*", "/cadastro-paciente/:path*", "/assinatura/:path*", "/suporte", "/pacientes/:path*", "/prontuarios/:path*", "/relatorios/:path*", "/solicitacoes/:path*", "/configuracoes/:path*", "/admin/:path*", "/login", "/setup"] };

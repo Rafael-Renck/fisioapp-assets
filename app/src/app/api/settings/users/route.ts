@@ -7,11 +7,11 @@ async function manager(request: Request) {
   const session = await getSession(request);
   return session?.space && !session.user.mustChangePassword && isManager(session.user.role) ? session : null;
 }
-const teamRoles: TeamRole[] = ["admin", "therapist", "reception"];
+const teamRoles: TeamRole[] = ["admin", "professional", "therapist", "reception", "financial"];
 const editable = (role: User["role"]) => teamRoles.includes(role as TeamRole) || role === "staff";
 const denied = () => noStore(Response.json({ error: "Apenas administradores podem gerenciar usuários." }, { status: 403 }));
 const fail = (error: unknown) => noStore(Response.json({ error: error instanceof Error ? error.message : "Não foi possível atualizar o usuário." }, { status: 400 }));
-const view = (user: User) => ({ id: user.id, name: user.name || "", email: user.email, role: user.role, active: user.active !== false, mustChangePassword: !!user.mustChangePassword, createdAt: user.createdAt || null });
+const view = (user: User) => ({ id: user.id, name: user.name || "", email: user.email, role: user.role, active: user.active !== false, mustChangePassword: !!user.mustChangePassword, createdAt: user.createdAt || null, cbo: user.cbo || "", professionalCouncil: user.professionalCouncil || "", professionalNumber: user.professionalNumber || "", professionalUf: user.professionalUf || "" });
 
 export async function GET(request: Request) {
   const session = await manager(request);
@@ -25,14 +25,14 @@ export async function POST(request: Request) {
   if (!session) return denied();
   try {
     const body = await request.json();
-    const name = String(body.name || "").trim(), email = normalizeEmail(body.email), role = body.role as TeamRole;
+    const name = String(body.name || "").trim(), email = normalizeEmail(body.email), role = body.role as TeamRole, cbo = String(body.cbo || "").trim(), professionalCouncil = String(body.professionalCouncil || "").trim(), professionalNumber = String(body.professionalNumber || "").trim(), professionalUf = String(body.professionalUf || "").trim().toUpperCase();
     if (name.length < 2 || name.length > 120 || !validEmail(email)) throw new Error("Informe nome e e-mail válidos.");
     if (!teamRoles.includes(role)) throw new Error("Selecione um perfil válido.");
     const temporaryPassword = randomBytes(18).toString("base64url");
     const credentials = await hashPassword(temporaryPassword);
     const user = await updatePlatform(platform => {
       if (platform.users.some(item => item.email === email)) throw new Error("Este e-mail já está cadastrado.");
-      const item: User = { id: randomBytes(16).toString("hex"), name, email, ...credentials, role, spaceId: session.space!.id, active: true, createdAt: new Date().toISOString(), mustChangePassword: true };
+      const item: User = { id: randomBytes(16).toString("hex"), name, email, ...credentials, role, spaceId: session.space!.id, active: true, cbo, professionalCouncil, professionalNumber, professionalUf, createdAt: new Date().toISOString(), mustChangePassword: true };
       platform.users.push(item);
       return item;
     });
@@ -62,7 +62,7 @@ export async function PATCH(request: Request) {
         if (!teamRoles.includes(role)) throw new Error("Selecione um perfil válido.");
         if (item.id === session.user.id && role !== item.role) throw new Error("Você não pode alterar seu próprio perfil.");
         if (platform.users.some(entry => entry.email === email && entry.id !== item.id)) throw new Error("Este e-mail já está cadastrado.");
-        item.name = name; item.email = email; item.role = role;
+        item.name = name; item.email = email; item.role = role; item.cbo = String(body.cbo || "").trim(); item.professionalCouncil = String(body.professionalCouncil || "").trim(); item.professionalNumber = String(body.professionalNumber || "").trim(); item.professionalUf = String(body.professionalUf || "").trim().toUpperCase();
         platform.sessions = platform.sessions.filter(entry => entry.userId !== item.id);
       } else if (body.action === "setActive") {
         if (typeof body.active !== "boolean") throw new Error("Estado do usuário inválido.");

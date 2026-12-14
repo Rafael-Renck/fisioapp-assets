@@ -1,4 +1,4 @@
-import { requireObject, validDate, type AnamnesisData, type BilateralMeasurement, type ClinicalReportData, type EvolutionData, type OrthopedicAssessmentData, type StrengthAssessmentData, type TreatmentPlanData } from "./store";
+import { requireObject, validDate, type AnamnesisData, type BilateralMeasurement, type ClinicalReportData, type EvolutionData, type HomeAssessmentData, type HomeEvolutionData, type OrthopedicAssessmentData, type StrengthAssessmentData, type TreatmentPlanData } from "./store";
 
 function field(input: Record<string, unknown>, key: string, label: string, max = 5000) {
   const value = input[key];
@@ -30,6 +30,35 @@ export function parseEvolution(value: unknown): EvolutionData {
   const description = field(input, "description", "Evolução", 10000);
   if (!validDate(date) || !description) throw new Error("Informe uma data válida e a descrição da evolução.");
   return { date, description };
+}
+
+export function parseHomeAssessment(value: unknown): HomeAssessmentData {
+  const input = requireObject(value), date = field(input, "date", "Data", 10), reason = field(input, "reason", "Motivo do atendimento");
+  const fallRisk = String(input.fallRisk || "Não avaliado") as HomeAssessmentData["fallRisk"];
+  if (!validDate(date) || !reason) throw new Error("Informe a data e o motivo do atendimento domiciliar.");
+  if (!["Não avaliado", "Baixo", "Moderado", "Alto"].includes(fallRisk)) throw new Error("Classificação de risco de queda inválida.");
+  return {
+    date, reason, fallRisk,
+    vitalSigns: field(input, "vitalSigns", "Sinais vitais"), pain: field(input, "pain", "Dor"),
+    mobility: field(input, "mobility", "Mobilidade"), transfers: field(input, "transfers", "Transferências"),
+    gait: field(input, "gait", "Marcha"), strengthMobility: field(input, "strengthMobility", "Força e amplitude"),
+    dailyActivities: field(input, "dailyActivities", "Atividades de vida diária"), assistiveDevices: field(input, "assistiveDevices", "Dispositivos auxiliares"),
+    environment: field(input, "environment", "Avaliação do ambiente"), caregiverGuidance: field(input, "caregiverGuidance", "Orientações ao cuidador"),
+    goals: field(input, "goals", "Objetivos"), treatmentPlan: field(input, "treatmentPlan", "Plano terapêutico"), notes: field(input, "notes", "Observações"),
+  };
+}
+
+export function parseHomeEvolution(value: unknown): HomeEvolutionData {
+  const input = requireObject(value), date = field(input, "date", "Data", 10);
+  const interventions = field(input, "interventions", "Condutas realizadas", 10000), response = field(input, "response", "Resposta ao atendimento", 10000);
+  if (!validDate(date) || !interventions || !response) throw new Error("Informe a data, as condutas e a resposta ao atendimento.");
+  return {
+    date, interventions, response,
+    preVitals: field(input, "preVitals", "Sinais vitais iniciais"), postVitals: field(input, "postVitals", "Sinais vitais finais"),
+    generalCondition: field(input, "generalCondition", "Estado geral"), mobility: field(input, "mobility", "Mobilidade"),
+    caregiverGuidance: field(input, "caregiverGuidance", "Orientações"), incidents: field(input, "incidents", "Intercorrências"),
+    nextPlan: field(input, "nextPlan", "Próxima conduta"),
+  };
 }
 
 export function parsePlan(value: unknown): TreatmentPlanData {

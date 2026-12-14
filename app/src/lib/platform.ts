@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { readDb } from "./store";
 import { ensureDailyBackup, readDocument, writeDocument } from "./persistence";
-import { normalizeClinicModules, type ClinicModule } from "./modules";
+import { normalizeClinicModules, type ClinicModule, type OperationType } from "./modules";
 
 const scrypt = promisify(scryptCallback);
 const dataDir = process.env.FISIOAPP_DATA_DIR || path.join(process.cwd(), ".data");
@@ -13,19 +13,23 @@ const setupFile = path.join(dataDir, "setup-token");
 const cookieName = "fisioapp_session";
 const sessionAge = 7 * 24 * 60 * 60;
 
-export type Role = "owner" | "physio" | "admin" | "therapist" | "reception" | "staff" | "patient";
-export type TeamRole = "admin" | "therapist" | "reception";
+export type Role = "owner" | "physio" | "admin" | "professional" | "therapist" | "reception" | "financial" | "staff" | "patient";
+export type TeamRole = "admin" | "professional" | "therapist" | "reception" | "financial";
 export const isManager = (role: Role) => role === "owner" || role === "physio" || role === "admin";
-export const canAccessClinical = (role: Role) => isManager(role) || role === "therapist" || role === "staff";
-export type User = { id: string; email: string; name?: string; salt: string; passwordHash: string; role: Role; spaceId?: string; patientId?: string; active?: boolean; createdAt?: string; mustChangePassword?: boolean; googleSub?: string; whatsappPhone?: string };
+export const canAccessClinical = (role: Role) => isManager(role) || role === "professional" || role === "therapist" || role === "staff";
+export type User = { id: string; email: string; name?: string; salt: string; passwordHash: string; role: Role; spaceId?: string; patientId?: string; active?: boolean; cbo?: string; professionalCouncil?: string; professionalNumber?: string; professionalUf?: string; createdAt?: string; mustChangePassword?: boolean; googleSub?: string; whatsappPhone?: string };
 export type Space = {
   id: string;
   name: string;
+  operationType?: OperationType;
+  clinicType?: string;
+  specialties?: string[];
   plan: string;
   status: "active" | "suspended";
   createdAt: string;
   accessMode?: "subscription" | "demo";
   modules?: ClinicModule[];
+  moduleLicenses?: ModuleLicense[];
   clinicalRecordMode?: "pelvic" | "trauma_orthopedics" | "both";
   demoStartedAt?: string;
   demoEndsAt?: string;
@@ -36,6 +40,20 @@ export type Space = {
     contractVersion: string; contractNumber: string; activatedAt?: string;
   };
 };
+export type ModuleLicense = { module: ClinicModule; status: "active" | "suspended" | "expired"; startsAt: string; endsAt?: string; plan?: string; seats?: number; updatedAt: string };
+export function hasActiveModuleLicense(space: Space | undefined, module: ClinicModule, now = Date.now()) {
+  if (!space) return false;
+  const licenses = space.moduleLicenses;
+  if (Array.isArray(licenses)) {
+    const license = licenses.find(item => item.module === module);
+    if (!license || license.status !== "active") return false;
+    const starts = Date.parse(license.startsAt);
+    const ends = license.endsAt ? Date.parse(license.endsAt) : Number.POSITIVE_INFINITY;
+    return (!Number.isFinite(starts) || starts <= now) && (!Number.isFinite(ends) || ends > now);
+  }
+  // Compatibilidade com espaços antigos, antes da contratação por módulo.
+  return normalizeClinicModules(space.modules, space.operationType || "clinica").includes(module);
+}
 export type SpaceAccess = { mode: "subscription" | "demo"; expired: boolean; daysRemaining: number | null; demoEndsAt: string | null };
 export function spaceAccess(space: Space, now = Date.now()): SpaceAccess {
   if (space.accessMode !== "demo" || !space.demoEndsAt) return { mode: "subscription", expired: false, daysRemaining: null, demoEndsAt: null };
@@ -59,8 +77,9 @@ export async function getPatientLink(token: unknown) {
   return patient ? { spaceId: link.spaceId, patientId: link.patientId, patientName: patient.name } : null;
 }
 export type WhatsAppConversation = { phone: string; userId: string; draft: Record<string, string | boolean>; pending?: { actionType: "create_patient" | "book_appointment"; reply: string }; updatedAt: number };
-export type Platform = { users: User[]; spaces: Space[]; sessions: PlatformSession[]; patientInvites: PatientInvite[]; patientRegistrationInvites?: PatientRegistrationInvite[]; whatsappConversations?: WhatsAppConversation[]; usageCounters?: UsageCounter[]; supportTickets?: SupportTicket[]; settings: PlatformSettings };
-const defaults = (): Platform => ({ users: [], spaces: [], sessions: [], patientInvites: [], patientRegistrationInvites: [], usageCounters: [], supportTickets: [], settings: { brandName: "FisioApp", supportEmail: "", defaultPlan: "Individual" } });
+export type CoexyChannel = { id: string; spaceId: string; name: string; status: "pending" | "active" | "disconnected" | "suspended"; connectUrl: string; phoneNumberId?: string | null; wabaId?: string | null; displayPhoneNumber?: string | null; channelToken: string; connectedAt?: string | null; updatedAt: string };
+export type Platform = { users: User[]; spaces: Space[]; sessions: PlatformSession[]; patientInvites: PatientInvite[]; patientRegistrationInvites?: PatientRegistrationInvite[]; whatsappConversations?: WhatsAppConversation[]; coexyChannels?: CoexyChannel[]; coexyWebhookId?: string; coexyHmacSecret?: string; usageCounters?: UsageCounter[]; supportTickets?: SupportTicket[]; settings: PlatformSettings };
+const defaults = (): Platform => ({ users: [], spaces: [], sessions: [], patientInvites: [], patientRegistrationInvites: [], whatsappConversations: [], coexyChannels: [], usageCounters: [], supportTickets: [], settings: { brandName: "FisioApp", supportEmail: "", defaultPlan: "Individual" } });
 let queue: Promise<unknown> = Promise.resolve();
 
 export async function readPlatform(): Promise<Platform> {
@@ -128,7 +147,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
   const supportMode = user.role === "owner" && !!session.supportSpaceId;
   if (supportMode && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     const path = new URL(request.url).pathname;
-    if (!path.startsWith("/api/admin") && path !== "/api/support" && path !== "/api/presence" && path !== "/api/auth/logout") return null;
+    if (!path.startsWith("/api/admin") && path !== "/api/settings" && path !== "/api/support" && path !== "/api/presence" && path !== "/api/auth/logout") return null;
   }
   const currentSpaceId = supportMode ? session.supportSpaceId : user.spaceId;
   let space = currentSpaceId ? platform.spaces.find(s => s.id === currentSpaceId) : undefined;
@@ -156,7 +175,7 @@ export async function getSession(request: Request): Promise<{ user: User; space?
   }
   return { user, space, supportMode };
 }
-export function publicUser(user: User, space?: Space, supportMode = false) { return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: supportMode ? space?.id : user.spaceId, patientId: user.patientId, spaceName: space?.name, spaceModules: space ? normalizeClinicModules(space.modules) : [], clinicalRecordMode: space?.clinicalRecordMode || "pelvic", spaceAccess: space ? spaceAccess(space) : null, subscriptionStatus: space?.subscriptionStatus || (space?.accessMode === "subscription" ? "active" : "none"), supportMode, mustChangePassword: !!user.mustChangePassword }; }
+export function publicUser(user: User, space?: Space, supportMode = false) { const modules = space ? normalizeClinicModules(space.modules, space.operationType || "clinica").filter(module => hasActiveModuleLicense(space, module)) : []; return { id: user.id, email: user.email, name: user.name || "", role: user.role, spaceId: supportMode ? space?.id : user.spaceId, patientId: user.patientId, spaceName: space?.name, operationType: space?.operationType || "clinica", spaceModules: modules, clinicalRecordMode: space?.clinicalRecordMode || "pelvic", spaceAccess: space ? spaceAccess(space) : null, subscriptionStatus: space?.subscriptionStatus || (space?.accessMode === "subscription" ? "active" : "none"), supportMode, mustChangePassword: !!user.mustChangePassword }; }
 
 export async function updatePresence(request: Request, path: string, feature: string) {
   const raw = readCookie(request); if (!raw) return;
@@ -204,6 +223,10 @@ export async function setSupportSpace(request: Request, spaceId: string | null) 
 export async function physioSpace(request: Request) {
   const session = await getSession(request);
   return session && session.user.role !== "patient" && !session.user.mustChangePassword ? session.space?.id || null : null;
+}
+export async function licensedModuleSpace(request: Request, module: ClinicModule) {
+  const session = await getSession(request);
+  return session && session.user.role !== "patient" && !session.user.mustChangePassword && hasActiveModuleLicense(session.space, module) ? session.space?.id || null : null;
 }
 export async function clinicalSpace(request: Request) {
   const session = await getSession(request);

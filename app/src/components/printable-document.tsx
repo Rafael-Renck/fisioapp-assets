@@ -10,3 +10,12 @@ export function DocumentLetterhead({ type, title, subtitle, branding }: { type: 
 export function DocumentEndmark({ label }: { label: string }) {
   return <div className="document-endmark"><span>FisioApp · Cuidado que conecta</span><span>{label}</span></div>;
 }
+
+export function DocumentProfessionalSignature({ profile, name, registration }: { profile?: Pick<Profile, "signatureImage">; name: string; registration: string }) {
+  return <div className={`clinical-report-signature${profile?.signatureImage ? " has-signature-image" : ""}`}>
+    {profile?.signatureImage && <img className="clinical-report-signature-image" src={profile.signatureImage} alt={`Carimbo e assinatura de ${name}`} />}
+    <span />
+    <strong>{name}</strong>
+    <small>{registration}</small>
+  </div>;
+}

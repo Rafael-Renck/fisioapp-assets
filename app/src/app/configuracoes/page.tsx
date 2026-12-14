@@ -12,7 +12,7 @@ import { ClinicalFormBuilder } from "../../components/clinical-form-builder";
 import { DocumentBrandingSettings } from "../../components/document-branding-settings";
 import type { ClinicalFormField, ClinicalFormsConfig, Config, Location, Profile, Service } from "../../lib/store";
 
-type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config; clinicalRecordMode: "pelvic" | "trauma_orthopedics" | "both"; clinicalFormsConfig: ClinicalFormsConfig };
+type Data = { profile: Profile; locations: Location[]; services: Service[]; insurances: string[]; insuranceSessionValues: Record<string, number>; config: Config; clinicalRecordMode: "pelvic" | "trauma_orthopedics" | "both"; clinicalFormsConfig: ClinicalFormsConfig; spaceModules: string[]; pilatesLicense?: { status: "active" | "suspended" | "expired"; startsAt: string; endsAt?: string; plan?: string; seats?: number } | null; operationType: string };
 const weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 export default function SettingsPage() {
@@ -22,6 +22,7 @@ export default function SettingsPage() {
   const [isOwner, setIsOwner] = useState(false);
   const [isManager, setIsManager] = useState(false);
   const [authLoaded, setAuthLoaded] = useState(false);
+  const [panel, setPanel] = useState<"clinica" | "consultorio" | "pilates" | null>(null);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/settings", { cache: "no-store" });
@@ -58,11 +59,17 @@ export default function SettingsPage() {
     <div className="page-heading"><div><p className="eyebrow">MEU ESPAÇO</p><h1>Configurações</h1><p className="muted">Abra uma seção para ajustar seu consultório.</p></div><LogoutButton /></div>
     {notice && <div className="success-message settings-toast" role="status"><span>{notice}</span><button type="button" className="icon-button" onClick={() => setNotice("")} aria-label="Fechar aviso">×</button></div>}
     {mustChange && <p className="agenda-alert settings-notice">Troque sua senha temporária para acessar o restante do sistema.</p>}
-    {authLoaded && <div className="settings-accordion-list">
-      {isManager && <Link href="/configuracoes/usuarios" className="settings-users-link"><span className="settings-users-link-icon"><Icon name="patients" size={23} /></span><span><strong>Gerenciar usuários</strong><small>Cadastre pessoas da equipe e controle seus acessos</small></span><span aria-hidden="true">→</span></Link>}
-      {isOwner && <OwnerManagement />}
+    {authLoaded && <>{mustChange ? <SettingsSection key="must-change-only" icon="check" title="Segurança da conta" description="Altere sua senha temporária" defaultOpen><ChangePassword /></SettingsSection> : !panel ? <div className="settings-panel-choice"><button type="button" className="settings-panel-card" onClick={() => setPanel("clinica")}><span className="settings-panel-kicker">ADMINISTRAÇÃO</span><strong>Clínica</strong><p>Equipe, profissionais, unidades, permissões, financeiro, faturamento e fiscal.</p><span className="settings-panel-arrow">→</span></button><button type="button" className="settings-panel-card" onClick={() => setPanel("consultorio")}><span className="settings-panel-kicker">OPERAÇÃO</span><strong>Consultório</strong><p>Prontuários, agenda, serviços, locais, convênios, identidade e rotina de atendimento.</p><span className="settings-panel-arrow">→</span></button><button type="button" className="settings-panel-card settings-panel-card-pilates" onClick={() => setPanel("pilates")}><span className="settings-panel-kicker">MÓDULO NOVO</span><strong>Studio de Pilates</strong><p>Alunos, turmas, planos, presença, equipamentos e evolução do Studio.</p><span className="settings-panel-arrow">→</span></button></div> : <><button type="button" className="settings-panel-back" onClick={() => setPanel(null)}>← Voltar para painéis</button><div className="settings-accordion-list">
+      {panel === "clinica" && <>
+      <div className="settings-group-heading"><span className="eyebrow">GESTÃO CENTRAL</span><h2>Configurações da clínica</h2><p>Equipe, acessos, espaços, financeiro e faturamento da operação.</p></div>
+{isManager && <Link href="/configuracoes/profissionais" className="settings-users-link"><span className="settings-users-link-icon"><Icon name="patients" size={23} /></span><span><strong>Profissionais da clínica</strong><small>Cadastre profissionais, CBO e registros para usar nas guias</small></span><span aria-hidden="true">→</span></Link>}
+      {isManager && <Link href="/configuracoes/usuarios" className="settings-users-link"><span className="settings-users-link-icon"><Icon name="receipt" size={23} /></span><span><strong>Usuários e permissões</strong><small>Controle acessos, perfis e permissões da equipe</small></span><span aria-hidden="true">→</span></Link>}
+      {isManager && <Link href="/configuracoes/faturamento" className="settings-users-link"><span className="settings-users-link-icon"><Icon name="receipt" size={23} /></span><span><strong>Faturamento TISS</strong><small>Operadoras, procedimentos, contratos e segurança</small></span><span aria-hidden="true">→</span></Link>}
+      </>}
 
-      {data && <>
+      {panel === "consultorio" && data && <>
+      <div className="settings-group-heading settings-group-heading-consultorio"><span className="eyebrow">ROTINA OPERACIONAL</span><h2>Configurações do consultório</h2><p>Prontuários, identidade, locais, serviços e funcionamento diário.</p></div>
+      {isOwner && <OwnerManagement />}
       <SettingsSection icon="help" title="Luma no WhatsApp" description="Converse com a Luma usando um número autorizado">
         <WhatsAppAssistantSettings />
       </SettingsSection>
@@ -80,13 +87,13 @@ export default function SettingsPage() {
           <label>Formulários clínicos<select name="clinicalRecordMode" defaultValue={data.clinicalRecordMode}><option value="pelvic">Somente Fisioterapia Pélvica</option><option value="trauma_orthopedics">Somente Traumato e Ortopedia</option><option value="both">Pélvica e Traumato e Ortopedia</option></select><small>Em “Ambas”, a área escolhida no cadastro do paciente define os formulários exibidos.</small></label>
           <button className="primary">Salvar modelos</button>
         </form>
-        {data.clinicalRecordMode !== "pelvic" && <ClinicalFormBuilder config={data.clinicalFormsConfig} onSave={(model: "orthopedic" | "strength", customFields: ClinicalFormField[]) => save({ action: "clinical_form_config", model, fields: customFields }, "Personalização do formulário salva.")} />}
+        <ClinicalFormBuilder config={data.clinicalFormsConfig} onSave={(model: "orthopedic" | "strength", customFields: ClinicalFormField[]) => save({ action: "clinical_form_config", model, fields: customFields }, "Personalização do formulário salva.")} />
       </SettingsSection>
 
       <SettingsSection icon="patients" title="Perfil profissional" description="Nome, registro e contato exibidos no seu espaço" meta={data.profile.displayName || "Não preenchido"}>
-        <form key={JSON.stringify(data.profile)} className="settings-form settings-form-grid" onSubmit={event => { const f = fields(event); save({ action: "profile", displayName: f.get("displayName"), registration: f.get("registration"), phone: f.get("phone"), email: f.get("email"), pixKey: f.get("pixKey") }); }}>
+<form key={JSON.stringify(data.profile)} className="settings-form settings-form-grid" onSubmit={event => { const f = fields(event); save({ action: "profile", displayName: f.get("displayName"), registration: f.get("registration"), phone: f.get("phone"), email: f.get("email"), cbo: f.get("cbo"), pixKey: f.get("pixKey") }); }}>
           <label>Nome de exibição<input name="displayName" required maxLength={120} defaultValue={data.profile.displayName} /></label>
-          <label>Registro profissional<input name="registration" maxLength={80} defaultValue={data.profile.registration} /></label>
+          <label>Registro profissional<input name="registration" maxLength={80} defaultValue={data.profile.registration} /></label>          <label>CBO principal<input name="cbo" maxLength={10} defaultValue={data.profile.cbo || ""} placeholder="Ex.: 223605" /></label>
           <label>Telefone<input name="phone" type="tel" maxLength={40} defaultValue={data.profile.phone} /></label>
           <label>E-mail profissional<input name="email" type="email" defaultValue={data.profile.email} /></label>
           <label>Chave Pix para contratos de doulagem<input name="pixKey" maxLength={160} defaultValue={data.profile.pixKey || ""} placeholder="CPF, e-mail, telefone ou chave aleatória" /></label>
@@ -135,9 +142,17 @@ export default function SettingsPage() {
       </SettingsSection>
       </>}
 
+      {panel === "pilates" && data && <>
+      <div className="settings-group-heading settings-group-heading-pilates"><span className="eyebrow">MÓDULO INDEPENDENTE</span><h2>Configurações do Studio de Pilates</h2><p>Ative o Studio separadamente do Consultório ou da Clínica.</p></div>
+      <SettingsSection icon="heart" title="Studio de Pilates" description="Alunos, turmas, planos, presença e equipamentos" meta={data.pilatesLicense?.status === "active" ? "Contrato ativo" : "Não contratado"}>
+        {data.pilatesLicense?.status === "active" ? <><p className="muted">Contrato ativo{data.pilatesLicense.plan ? ` · plano ${data.pilatesLicense.plan}` : ""}{data.pilatesLicense.endsAt ? ` · até ${new Date(data.pilatesLicense.endsAt).toLocaleDateString("pt-BR")}` : ""}. Agora você pode parametrizar a operação do Studio.</p><div className="settings-pilates-actions"><Link className="secondary" href="/pilates">Abrir painel do Studio</Link><Link className="secondary" href="/pilates/gestao">Gerenciar alunos e turmas</Link><Link className="secondary" href="/pilates/presenca">Registrar presença</Link></div></> : <p className="agenda-alert">O Studio de Pilates é um módulo independente e precisa ser incluído no contrato pelo Superadmin. Após a ativação, esta área liberará salas, equipamentos, professores, turmas, planos e presença.</p>}
+      </SettingsSection>
+      </>}
+
       <SettingsSection key={mustChange ? "must-change" : "security"} icon="check" title="Segurança da conta" description="Altere sua senha de acesso" defaultOpen={mustChange}>
         <ChangePassword />
       </SettingsSection>
-    </div>}
+    </div></>}
+    </>}
   </>;
 }

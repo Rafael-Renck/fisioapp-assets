@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { forbidden, noStore, readPlatform, settingsSpace, updatePlatform } from "../../../lib/platform";
+import { forbidden, hasActiveModuleLicense, noStore, readPlatform, settingsSpace, updatePlatform } from "../../../lib/platform";
 import { errorResponse, minutes, readDb, updateDb, type ClinicalFormField, type Location, type Service } from "../../../lib/store";
+import { normalizeClinicModules, type ClinicModule } from "../../../lib/modules";
 export const runtime = "nodejs";
-export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig } = await readDb(id); const space = (await readPlatform()).spaces.find(item => item.id === id); return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig, clinicalRecordMode: space?.clinicalRecordMode || "pelvic" })); }
+export async function GET(request: Request) { const id = await settingsSpace(request); if (!id) return forbidden(); const { profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig } = await readDb(id); const space = (await readPlatform()).spaces.find(item => item.id === id); const configuredModules = normalizeClinicModules(space?.modules, space?.operationType || "clinica"); const legacyPilates = configuredModules.includes("pilates") && !Array.isArray(space?.moduleLicenses) ? { module: "pilates", status: "active" as const, startsAt: space?.createdAt || new Date().toISOString(), plan: space?.plan, updatedAt: new Date().toISOString() } : null; return noStore(Response.json({ profile, locations, services, insurances, insuranceSessionValues, config, clinicalFormsConfig, clinicalRecordMode: space?.clinicalRecordMode || "pelvic", spaceModules: configuredModules.filter(module => hasActiveModuleLicense(space, module)), pilatesLicense: space?.moduleLicenses?.find(item => item.module === "pilates") || legacyPilates, operationType: space?.operationType || "clinica" })); }
 export async function PUT(request: Request) {
   const id = await settingsSpace(request); if (!id) return forbidden();
   try {
     const body = await request.json();
+    if (body.action === "modules") throw new Error("Os módulos são contratados e ativados pelo Superadmin. Esta tela gerencia apenas a operação do Studio.");
     if (body.action === "clinical_records") {
       const clinicalRecordMode = String(body.clinicalRecordMode || "");
       if (!["pelvic", "trauma_orthopedics", "both"].includes(clinicalRecordMode)) throw new Error("Selecione uma configuração de prontuário válida.");
@@ -28,15 +30,16 @@ export async function PUT(request: Request) {
     }
     const result = await updateDb(id, db => {
       if (body.action === "profile") {
-        const displayName = String(body.displayName || "").trim(), registration = String(body.registration || "").trim(), phone = String(body.phone || "").trim(), email = String(body.email || "").trim(), pixKey = String(body.pixKey || "").trim();
+        const displayName = String(body.displayName || "").trim(), registration = String(body.registration || "").trim(), phone = String(body.phone || "").trim(), email = String(body.email || "").trim(), cbo = String(body.cbo || "").trim(), pixKey = String(body.pixKey || "").trim();
         if (!displayName || displayName.length > 120 || registration.length > 80 || phone.length > 40 || email.length > 254 || pixKey.length > 160) throw new Error("Dados do perfil inválidos.");
         db.profile = { ...db.profile, displayName, registration, phone, email, pixKey }; return db.profile;
       }
       if (body.action === "document_branding") {
-        const documentLogo = String(body.documentLogo || ""), documentAccent = String(body.documentAccent || "#206f5f");
+        const documentLogo = String(body.documentLogo || ""), signatureImage = String(body.signatureImage || ""), documentAccent = String(body.documentAccent || "#206f5f");
         if (documentLogo && (!/^data:image\/(png|jpeg|webp);base64,/.test(documentLogo) || documentLogo.length > 750_000)) throw new Error("A marca enviada é inválida ou muito grande.");
+        if (signatureImage && (!/^data:image\/(png|jpeg|webp);base64,/.test(signatureImage) || signatureImage.length > 750_000)) throw new Error("O carimbo com assinatura é inválido ou muito grande.");
         if (!/^#[0-9a-f]{6}$/i.test(documentAccent)) throw new Error("Escolha uma cor válida.");
-        db.profile = { ...db.profile, documentLogo, documentAccent }; return db.profile;
+        db.profile = { ...db.profile, documentLogo, signatureImage, documentAccent }; return db.profile;
       }
       if (body.action === "location") {
         const name = String(body.name || "").trim(), address = String(body.address || "").trim();
